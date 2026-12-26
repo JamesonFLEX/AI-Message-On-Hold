@@ -1,0 +1,20 @@
+# Asterisk 22 LTS built from the official source tag. Pin and rebuild for security releases: change AST_VERSION only.
+FROM debian:12-slim AS build
+ARG AST_VERSION=22.12.0
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates build-essential pkg-config wget bzip2 patch libedit-dev libjansson-dev libsqlite3-dev uuid-dev libxml2-dev libssl-dev libsrtp2-dev
+RUN git clone --depth 1 --branch ${AST_VERSION} https://github.com/asterisk/asterisk /src
+WORKDIR /src
+RUN ./configure --with-pjproject-bundled --with-srtp --with-jansson=/usr >/dev/null && make menuselect.makeopts >/dev/null \
+ && ./menuselect/menuselect --disable BUILD_NATIVE --disable-category MENUSELECT_CORE_SOUNDS --disable-category MENUSELECT_MOH --disable-category MENUSELECT_EXTRA_SOUNDS --disable-category MENUSELECT_AGIS --disable-category MENUSELECT_TESTS menuselect.makeopts \
+ && make -j"$(nproc)" >/dev/null && make install DESTDIR=/out >/dev/null
+
+FROM debian:12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libedit2 libjansson4 libsqlite3-0 libuuid1 libxml2 libssl3 libsrtp2-1 && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 1500 aimoh && useradd -r -u 1501 -g aimoh asterisk
+COPY --from=build /out/ /
+COPY pbx /opt/pbx
+RUN ldconfig && rm -rf /etc/asterisk && mkdir -p /etc/asterisk && chown -R asterisk:aimoh /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/run/asterisk
+USER asterisk
+# 007 lets the web app (same group) read recordings and lets Asterisk read published audio.
+CMD ["bash", "-c", "umask 007; /opt/pbx/render.sh /etc/asterisk && exec asterisk -f -C /etc/asterisk/asterisk.conf"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD asterisk -rx "core show uptime" | grep -q uptime

@@ -1,0 +1,46 @@
+# One small Linux server runs everything. Host networking keeps call audio direct and avoids mapping 1000 UDP ports.
+name: aimoh
+x-common: &common
+  network_mode: host
+  restart: unless-stopped
+  env_file: [../.env]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+x-paths: &paths
+  DATA_DIR: /data
+  PBX_GEN_DIR: /data/pbx
+  MOH_DIR: /data/moh
+  PROMPT_DIR: /data/prompts
+  VOICEMAIL_DIR: /data/voicemail
+services:
+  init:
+    image: debian:12-slim
+    volumes: [data:/data]
+    command: bash -c "mkdir -p /data/pbx /data/moh /data/prompts /data/voicemail && chown -R 1500:1500 /data && chmod -R u+rwX,g+rwX,o-rwx /data && chmod g+s /data /data/*/"
+  app:
+    <<: *common
+    build: { context: .., dockerfile: deploy/Dockerfile.app }
+    environment: { <<: *paths, BIND: 127.0.0.1, PORT: 3000 }
+    volumes: [data:/data]
+    depends_on: { init: { condition: service_completed_successfully } }
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  asterisk:
+    <<: *common
+    build: { context: .., dockerfile: deploy/Dockerfile.asterisk }
+    environment: { <<: *paths, TLS_CERT: /certs/fullchain.pem, TLS_KEY: /certs/key.pem }
+    volumes: [data:/data, certs:/certs:ro]
+    depends_on: { init: { condition: service_completed_successfully } }
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ulimits: { nofile: 65536 }
+  caddy:
+    <<: *common
+    image: caddy:2-alpine
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
+  coturn:
+    <<: *common
+    image: coturn/coturn:4-alpine
+    user: root
+    volumes: [certs:/certs:ro]
+    entrypoint: sh -c 'exec turnserver -n --no-cli --fingerprint --use-auth-secret --static-auth-secret="$$TURN_SECRET" --realm="$$SIP_HOST" --external-ip="$$PUBLIC_IP" --cert=/certs/fullchain.pem --pkey=/certs/key.pem --min-port=11000 --max-port=11199 --no-multicast-peers --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --allowed-peer-ip="$$PUBLIC_IP" --user-quota=6 --total-quota=200 --stale-nonce=600 --log-file=stdout'
+volumes: { data: {}, certs: {}, caddy: {} }

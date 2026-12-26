@@ -1,0 +1,24 @@
+# Version history
+## 0.3.0 (December 25, 2026)
+**New:** real server-side phone system on Asterisk 22 LTS, accounts and roles, restaurant isolation, Central Command, Voiceover Hub, CRM connection, scheduled specials, recording in the app, AI voice scripts, answer styles, voicemail, hours and holidays, call log and stats, usage and billing math, Stripe preparation, push notifications, deployment, backups, monitoring, test suites.
+
+**Defects found in 0.2 and fixed:**
+- Live calling could not work: the SIP library was never included.
+- Registration did not recover after any connection drop.
+- Hold was marked as held before the phone server agreed, and could desync.
+- `leavewhenempty=yes` would have disconnected every waiting caller the moment the last employee's connection blinked.
+- Every restaurant shared one hard-coded queue. No sign-in existed.
+- Scripts and settings were saved only in one browser and never reached the phone system.
+- The audio mixer failed if music was shorter than the voiceover.
+- Old cached files were never cleared after an update.
+
+**Defects found by testing during 0.3:**
+- Binding the browser transport to 127.0.0.1 silently broke all call audio.
+- Privacy-protected browser addresses made Asterisk give up on audio and ignore the Hold button.
+- One to two seconds of silence after pickup, now about a tenth of a second for the audio link.
+- Phones did not reconnect after a page reload or server restart.
+
+**Kept from 0.2:** call simulation (now a separate demo), hold audio preview and download, `tools/mix.py`, $49 plan, dark interface with large controls.
+
+## 0.2 and 0.1
+Prototypes. Preserved as git tags `v0.2` and `v0.1`.

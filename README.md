@@ -1,21 +1,41 @@
-# AI Message On Hold v0.2
-Inbound-only pilot starter, not production-ready. No carrier account or server is provisioned. Simulation is local to one browser and does not represent shared live state.
+# AI Message On Hold 0.3.0
+Cloud phone system for restaurants. Callers hear current specials instead of silence, employees answer from any phone, tablet or computer, and every location is updated from one screen.
 
-## Preview
-Run `python3 -m http.server 8000` from this directory and visit http://localhost:8000. Simulate multiple callers, answer the offered call, hold and end it. Local settings do not configure the PBX. HTTPS is required for microphone and PWA installation outside localhost.
+**Status:** the phone system works end to end in a test lab with real SIP calls and real browsers. It has not yet carried a call from the public phone network. That needs a server, a domain and a Telnyx number. See [guides/TEST-REPORT.md](guides/TEST-REPORT.md).
 
-## Live pilot setup
-1. Provision a Linux VPS with public IP, DNS and trusted TLS certificate. Install supported Asterisk with PJSIP, WebSocket, WebRTC and queue modules. Configure HTTPS/WSS in Asterisk http.conf (TLS certificate and key), firewall, RTP ports, NAT and TURN as necessary. Do not expose management interfaces publicly.
-2. Merge the sample pbx configs into the server configuration; replace all placeholders, use unique strong credentials, and configure the carrier-specific authenticated trunk and DID routing. The sample intentionally omits carrier-specific configuration. Configure music-on-hold and greeting audio on Asterisk. Queue uses round-robin available agents; callers wait up to 180 seconds. Set overflow destination and carrier failover before use.
-3. Build a local SIP.js browser bundle: `npm install --save-exact sip.js@0.21.2 esbuild@0.25.0` then `mkdir -p vendor` and `npx esbuild node_modules/sip.js/lib/index.js --bundle --format=esm --outfile=vendor/sip.js`. Serve this folder over HTTPS. Review dependencies before deployment.
-4. Open the app on two devices, connect each with a different SIP extension and WSS URL. Grant microphone permission. Call the test DID from three phones. Verify independent audio, queue routing, disconnects, timeout, failover and caller ID. Do not port a business number before acceptance testing.
-5. Browser must remain active; mobile background ringing is not guaranteed. Live hold, agent availability synchronization, queue dashboard, tenant authentication, billing, AI, recordings and POS are not implemented. No emergency or outbound calling is enabled; retain separate emergency calling access.
+## What it does
+- **Central Command:** a tile for every restaurant with its live specials, calls and staff. New restaurants arrive from your CRM, a CSV or the Add form.
+- **Voiceover Hub:** upload, record or type a script once, then send it to all restaurants, a group or hand-picked stores. Set start and end dates. End it everywhere with one tap.
+- **AI voice that answers:** per restaurant, either on every call first, or only when staff are busy.
+- **Live queue:** one number, many callers at once, next free employee rings. Answer, pass, hold, mute, end, caller ID, wait times, abandoned calls.
+- **Safety nets:** voicemail on overflow, closed hours, holidays, line limits. If an employee's phone dies mid-call, the caller goes to the front of the line and rings someone else.
+- **Roles:** platform admin, owner, manager, employee. Each restaurant is walled off from the others.
 
-## Commercial architecture
-Separate tenant IDs, DIDs, queues and extensions; authenticated backend API with role-based access and tenant-scoped database; server-side Asterisk events for live metrics; carrier capacity limits and per-tenant rate limits; TLS/SRTP, secret rotation, audit logs, backups, monitoring and tested failover. Add payment subscriptions only after cost validation. AI opt-in requires a separate voice service, disclosure and applicable consent. Never record payment card data. Flat subscriptions should specify fair-use limits. Estimated pilot budget: VPS $5–20/month plus number and usage, not a verified quote. Production availability and compliance cost more.
+## Start here
+| You want to | Read |
+|---|---|
+| Click through it now | Open `docs/` on GitHub Pages (demo, simulated calls) |
+| Put it on a real phone number | [guides/GO-LIVE.md](guides/GO-LIVE.md) |
+| Know what it costs | [guides/COSTS.md](guides/COSTS.md) |
+| See what passed and what is untested | [guides/TEST-REPORT.md](guides/TEST-REPORT.md) |
+| Connect a CRM | [guides/CRM.md](guides/CRM.md) |
+| Security, privacy and legal checklist | [guides/SECURITY.md](guides/SECURITY.md) |
+| Fix a problem | [guides/TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) |
 
-## V0.2 additions
-Approved plan: $49/location/month (display only, no billing); existing domain; temporary DID; mixed promotional audio. The audio directory includes original synthesized music and an espeak demo announcement, plus the actual 8 kHz mono PCM WAV mix. Preview in the browser. For custom audio run `python3 mix.py licensed-music.wav recorded-promotion.wav hold-loop.wav` (requires ffmpeg). Music must be longer than the announcement plus five seconds. Use only music licensed for telephone hold use. Copy only the mixed WAV to `/var/lib/asterisk/moh/restaurant-demo/`, merge musiconhold.conf and queues.conf, reload Asterisk music-on-hold and queues. Verify audio on actual queued calls. Browser script editing does not automatically render or deploy audio. Live hold button attempts SIP re-INVITE; interoperability and remote hold behavior are untested.
+## How it fits together
+```
+Caller -> phone network -> Telnyx -> (TLS, SRTP) -> Asterisk -> queue -> (WebRTC, encrypted) -> employee's browser
+                                                       ^
+              web app (Node, SQLite) writes config, watches events, publishes audio
+```
+`server/` API, live call tracking, audio engine. `web/` the installable app. `pbx/` Asterisk templates. `deploy/` server setup, TLS, firewall, backups. `docs/` the public demo. `tests/` security and phone tests.
 
-## Pilot acceptance
-Use a subdomain of the existing domain, a temporary local DID and two unique agent credentials. Test three concurrent inbound calls, agent busy routing, queued audio, hold/resume, abandoned calls, browser reconnect and carrier fallback. Keep outbound disabled. Do not use for real restaurant traffic until these pass. $49 flat pricing needs a defined included-minute allowance or other sustainable fair-use policy before billing. No purchases or external deployment have been made.
+Calls keep flowing if the web app restarts: routing, hours, hold audio and voicemail all run inside Asterisk.
+
+## Develop
+```
+npm ci && npm run build
+npm test                         # security, roles, billing, CRM, uploads
+AST_PREFIX=/usr npm run test:telephony   # real calls; needs Asterisk 22, ffmpeg, espeak-ng, Playwright
+npm run demo                     # rebuild docs/
+```

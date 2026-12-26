@@ -1,0 +1,18 @@
+{
+  "name": "ai-message-on-hold",
+  "version": "0.3.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "esbuild node_modules/sip.js/lib/index.js --bundle --format=esm --minify --outfile=web/vendor/sip.js",
+    "start": "node server/index.js",
+    "cli": "node server/cli.js",
+    "demo": "node tools/build-demo.mjs",
+    "test": "node --no-warnings --test tests/unit/app.test.js",
+    "test:telephony": "node tests/telephony/tls-trunk.js && node tests/telephony/run.js"
+  },
+  "dependencies": { "web-push": "4.0.0", "ws": "8.23.4" },
+  "devDependencies": { "esbuild": "0.28.2", "sip.js": "0.21.2" }
+}

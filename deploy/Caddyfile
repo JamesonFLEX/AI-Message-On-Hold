@@ -1,0 +1,12 @@
+{
+	email {$ACME_EMAIL}
+}
+{$SIP_HOST} {
+	encode gzip
+	request_body {
+		max_size 41MB
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}

@@ -1,0 +1,137 @@
+{
+  "at": "2026-12-26T05:56:14.509Z",
+  "passed": 26,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Setup: Asterisk, app, two restaurants, three employee devices",
+      "pass": true,
+      "note": "Asterisk 22.12.0"
+    },
+    {
+      "name": "Three simultaneous callers, one number: two go to separate devices, third waits on hold audio",
+      "pass": true,
+      "note": "picked up within 1 ms of each other, hold audio match 100.0%"
+    },
+    {
+      "name": "Hold, resume and mute",
+      "pass": true,
+      "note": "sound within 160 ms of answering, hold audio match 99.9%"
+    },
+    {
+      "name": "Answer speed over 12 calls",
+      "pass": true,
+      "note": "sound in 294 ms typical, 371 ms slowest"
+    },
+    {
+      "name": "Pass sends the call to the next employee",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Caller hangs up while waiting: logged as abandoned, phone stops ringing",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Pressing a key skips the opening message",
+      "pass": true,
+      "note": "rang 88 ms after the key"
+    },
+    {
+      "name": "Paused employee is never rung",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Nobody answers in time: busy message, then voicemail is recorded and playable",
+      "pass": true,
+      "note": "5.0 sec recorded"
+    },
+    {
+      "name": "No employee signed in: caller goes straight to the busy message",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Closed hours: closed message plays, nobody is rung",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Business hours follow the restaurant clock and time zone",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Staff-first mode: staff ring before pickup, AI voice only when everyone is busy",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Hub: one upload goes live on two restaurants, at answer and on hold",
+      "pass": true,
+      "note": "hold loop 15.0 sec"
+    },
+    {
+      "name": "Ending the special in the hub removes it everywhere",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Changing audio while a caller is on hold does not drop or silence the caller",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Restaurants are isolated: calls, live state, API and SIP logins",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Unknown numbers and outbound calls are refused",
+      "pass": true,
+      "note": "outbound refused with 403"
+    },
+    {
+      "name": "Line limit: extra caller gets a busy signal instead of being billed",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Employee signaling drops mid-call: audio continues, phone reconnects, hang up still works",
+      "pass": true,
+      "note": "survived a full web app restart"
+    },
+    {
+      "name": "Employee phone dies mid-call: caller returns to the front and reaches someone else",
+      "pass": true,
+      "note": "reached a coworker after 13.5 sec"
+    },
+    {
+      "name": "Second device takes over the same employee",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Turning off an employee cuts access and their phone at once",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Phone server crash: app reports it, devices reconnect, next call works",
+      "pass": true,
+      "note": "phones back 2.1 sec after restart"
+    },
+    {
+      "name": "Usage and billing math match the call log",
+      "pass": true,
+      "note": "34 calls, 6 min"
+    },
+    {
+      "name": "Load: 150 callers on hold at once while a real conversation continues",
+      "pass": true,
+      "note": "150/150 clean, Asterisk used 34% of one CPU core and 84 MB"
+    }
+  ]
+}
