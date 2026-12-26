@@ -1,4 +1,11 @@
 # Version history
+## 0.4.0 (December 25, 2026)
+**New:** Susan answers first and takes complete pickup orders. Pay at pickup, or transfer to a team member with the order on their screen. Website required for each restaurant, read automatically, checked weekly, nothing used until approved. Order tickets with chime. Specials Susan can sell. Monthly AI minute cap. Falls back to the specials message and team whenever Susan cannot help.
+
+**Defects found by testing during 0.4:**
+- When Susan's connection died mid-call, the caller was sometimes hung up on. The phone server reports a dead line and a normal goodbye the same way, and the true cause arrives slightly late. Callers are now always kept unless Susan really said goodbye.
+- Sizes in PDF menus were read as part of the item name.
+
 ## 0.3.0 (December 25, 2026)
 **New:** real server-side phone system on Asterisk 22 LTS, accounts and roles, restaurant isolation, Central Command, Voiceover Hub, CRM connection, scheduled specials, recording in the app, AI voice scripts, answer styles, voicemail, hours and holidays, call log and stats, usage and billing math, Stripe preparation, push notifications, deployment, backups, monitoring, test suites.
 

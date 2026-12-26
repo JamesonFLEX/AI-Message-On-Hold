@@ -8,7 +8,7 @@ export const work = path.join(import.meta.dirname, '.work');
 export const ORIGIN = 'http://localhost:3100';
 export const env = {
   ...process.env, NODE_NO_WARNINGS: '1', DATA_DIR: work + '/data', PORT: '3100', PUBLIC_ORIGIN: ORIGIN, SIP_HOST: 'localhost', APP_SECRET: 'lab-secret-lab-secret-lab-secret-0123', CRM_KEY: 'lab-crm-key-0123456789',
-  AMI_SECRET: 'lab-ami-secret-0123456789abcdef', AMI_PORT: '5138', AST_WS_PORT: '8188', MAX_CALLS: process.env.LAB_MAX_CALLS || '100', STRIPE_WEBHOOK_SECRET: 'whsec_lab',
+  AMI_SECRET: 'lab-ami-secret-0123456789abcdef', AMI_PORT: '5138', AST_WS_PORT: '8188', MAX_CALLS: process.env.LAB_MAX_CALLS || '100', STRIPE_WEBHOOK_SECRET: 'whsec_lab', SITE_TEST: '1', AI_WEBHOOK_KEY: 'lab-ai-key-0123456789abcdef', AI_SIP_URI: 'sip:+19165550999@127.0.0.4:5970', AI_MAX_CALLS: '2',
   PBX_GEN_DIR: work + '/data/pbx', MOH_DIR: work + '/data/moh', PROMPT_DIR: work + '/data/prompts', VOICEMAIL_DIR: work + '/data/voicemail',
   CARRIER_PROTO: 'udp', CARRIER_PORT: '5160', CARRIER_MATCH: '127.0.0.2', CARRIER_CONTACT: 'sip:127.0.0.2:5999', RTP_START: '20000', RTP_END: '22999',
   AST_MODDIR: pre ? pre + '/lib/asterisk/modules' : '/usr/lib/asterisk/modules', AST_VARLIB: work + '/varlib', AST_DATADIR: pre ? pre + '/var/lib/asterisk' : '/usr/share/asterisk', AST_SPOOL: work + '/spool', AST_RUN: work + '/run', AST_LOG: work + '/log',

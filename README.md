@@ -18,6 +18,7 @@ Cloud phone system for restaurants. Callers hear current specials instead of sil
 | Put it on a real phone number | [guides/GO-LIVE.md](guides/GO-LIVE.md) |
 | Know what it costs | [guides/COSTS.md](guides/COSTS.md) |
 | See what passed and what is untested | [guides/TEST-REPORT.md](guides/TEST-REPORT.md) |
+| Set up Susan, the AI that takes orders | [guides/SUSAN.md](guides/SUSAN.md) |
 | Connect a CRM | [guides/CRM.md](guides/CRM.md) |
 | Security, privacy and legal checklist | [guides/SECURITY.md](guides/SECURITY.md) |
 | Fix a problem | [guides/TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) |

@@ -9,6 +9,7 @@ import { sessionOf } from './auth.js';
 import { handle } from './api.js';
 import { ami, bus, snapshot, pbx, applyConfig } from './callstate.js';
 import { installDefaults, syncAll } from './audio.js';
+import { weekly } from './brain.js';
 const web = path.join(cfg.root, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wav': 'audio/wav', '.woff2': 'font/woff2' };
 const HEAD = { 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'" + (secure ? ' wss://' + new URL(cfg.origin).host : ' ws:') + "; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -72,11 +73,11 @@ function retention() {
   const now = Date.now();
   for (const v of all('SELECT * FROM voicemails WHERE created_at<?', now - cfg.vmDays * 864e5)) fs.rmSync(path.join(cfg.vmDir, path.basename(v.uniqueid) + '.wav'), { force: true });
   run('DELETE FROM voicemails WHERE created_at<?', now - cfg.vmDays * 864e5);
-  run("UPDATE calls SET caller='', caller_name='' WHERE started_at<? AND caller!=''", now - cfg.callDays * 864e5); // keep counts, drop caller identity
+  run("UPDATE orders SET caller='', customer='' WHERE created_at<? AND customer!=''", now - cfg.callDays * 864e5); run("UPDATE calls SET caller='', caller_name='' WHERE started_at<? AND caller!=''", now - cfg.callDays * 864e5); // keep counts, drop caller identity
   run('DELETE FROM audit WHERE ts<?', now - cfg.auditDays * 864e5); run('DELETE FROM sessions WHERE expires_at<?', now); run('DELETE FROM invites WHERE expires_at<?', now);
 }
 await installDefaults(); await syncAll(); await applyConfig(); ami.start(); retention();
-setInterval(syncAll, 60000); setInterval(retention, 6 * 36e5);
-server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.3.0 on ${cfg.bind}:${cfg.port}`));
+setInterval(syncAll, 60000); setInterval(retention, 6 * 36e5); setInterval(weekly, 36e5);
+server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.4.0 on ${cfg.bind}:${cfg.port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { ami.stop(); server.close(); db.close(); process.exit(0); });
 process.on('unhandledRejection', e => console.error('unhandled', e));

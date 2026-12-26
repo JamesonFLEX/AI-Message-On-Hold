@@ -8,9 +8,12 @@ import * as P from './callstate.js';
 import * as Au from './audio.js';
 import * as B from './billing.js';
 import { pushReady } from './push.js';
+import * as K from './brain.js';
+import { siteUrl, pdfText, menuFromLines, clean, norm } from './site.js';
+P.extra.orders = K.openOrders; P.extra.drafts = ids => ids.map(i => get("SELECT * FROM orders WHERE uniqueid=?", i)).filter(Boolean).map(K.show);
 // Quickbase drops field values into a JSON template and does not document escaping. A name with a quote mark or an address
 // with a line break would make invalid JSON, so when normal parsing fails, read each known field by its position instead.
-const CRM_KEYS = ['external_id', 'name', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'notes'];
+const CRM_KEYS = ['external_id', 'name', 'website', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'notes'];
 export function crmBody(text) {
   let b = null; try { b = JSON.parse(text); } catch { b = {}; const re = new RegExp(`"(${CRM_KEYS.join('|')})"\\s*:\\s*"([\\s\\S]*?)"\\s*(?=,\\s*"(?:${CRM_KEYS.join('|')})"\\s*:|,?\\s*}\\s*$)`, 'g'); for (const m of text.matchAll(re)) b[m[1]] = m[2]; }
   if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
@@ -32,7 +35,7 @@ const R = (method, url, role, fn, o = {}) => routes.push({ method, re: new RegEx
 const T = { tenant: true };
 const mine = (table, c, id) => { const r = get(`SELECT * FROM ${table} WHERE id=? AND tenant_id=?`, +id, c.tenantId); need(r, 'Not found.', 404); return r; };
 const pubUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, ready: !!u.pass_hash, available: !!u.available });
-const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, batch: a.batch, rights_note: a.rights_note, created_at: a.created_at,
+const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, price: a.price_cents == null ? '' : (a.price_cents / 100).toFixed(2), batch: a.batch, rights_note: a.rights_note, created_at: a.created_at,
   state: !a.live ? 'off' : a.starts_on && a.starts_on > today ? 'scheduled' : a.ends_on && a.ends_on < today ? 'ended' : 'live' });
 
 // ---- Sign-in
@@ -58,16 +61,17 @@ R('POST', '/api/available', 'employee', async c => { need(c.user.tenant_id, 'Not
 R('POST', '/api/push', 'employee', c => { const s = c.body.sub; need(s?.endpoint?.startsWith('https://') && s.keys?.p256dh && s.keys?.auth); run('INSERT INTO push_subs VALUES (?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, sub=excluded.sub', s.endpoint, c.user.id, JSON.stringify(s)); return { ok: true }; });
 
 // ---- Restaurant
-const SETTINGS = ['id', 'name', 'did', 'timezone', 'status', 'max_calls', 'strategy', 'ring_timeout', 'wrapup', 'max_wait', 'open_mode', 'no_staff', 'overflow_action', 'closed_action', 'ai_enabled', 'answer_mode', 'music_id', 'gap_before', 'gap_between', 'gap_after', 'music_vol', 'voice_vol', 'duck', 'audio_at', 'audio_seconds', 'audio_error', 'group_tag', 'price_cents', 'included_minutes', 'billing_status'];
+const SETTINGS = ['id', 'name', 'did', 'timezone', 'status', 'max_calls', 'strategy', 'ring_timeout', 'wrapup', 'max_wait', 'open_mode', 'no_staff', 'overflow_action', 'closed_action', 'ai_enabled', 'answer_mode', 'music_id', 'gap_before', 'gap_between', 'gap_after', 'music_vol', 'voice_vol', 'duck', 'audio_at', 'audio_seconds', 'audio_error', 'group_tag', 'website', 'ai_first', 'ai_orders', 'ai_minutes_cap', 'prep_minutes', 'site_read_at', 'site_note', 'price_cents', 'included_minutes', 'billing_status'];
 const pubTenant = t => t && Object.fromEntries(SETTINGS.map(k => [k, t[k]]));
 R('GET', '/api/settings', 'manager', c => ({ tenant: pubTenant(get('SELECT * FROM tenants WHERE id=?', c.tenantId)), hours: all('SELECT dow,open,close FROM hours WHERE tenant_id=? ORDER BY dow,open', c.tenantId), closures: all('SELECT day,label FROM closures WHERE tenant_id=? ORDER BY day', c.tenantId), faqs: all('SELECT id,question,answer FROM faqs WHERE tenant_id=?', c.tenantId) }), T);
-const RULES = { name: v => str(v, 80, 1), timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'voicemail', 'ai']), closed_action: v => pick(v, ['message', 'voicemail', 'ai']), ai_enabled: v => v ? 1 : 0, answer_mode: v => pick(v, ['message_first', 'busy_only']),
+const RULES = { name: v => str(v, 80, 1), timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'voicemail', 'ai']), closed_action: v => pick(v, ['message', 'voicemail', 'ai']), ai_enabled: v => v ? 1 : 0, ai_first: v => v ? 1 : 0, ai_orders: v => v ? 1 : 0, prep_minutes: v => int(v, 5, 180), website: v => siteUrl(v), answer_mode: v => pick(v, ['message_first', 'busy_only']),
   gap_before: v => num(v, 0, 60), gap_between: v => num(v, 0, 120), gap_after: v => num(v, 0, 60), music_vol: v => num(v, 0, 1.5), voice_vol: v => num(v, 0.2, 2), duck: v => num(v, 0, 1) };
 function patch(id, body, rules) {
   const keys = Object.keys(body).filter(k => k in rules); if (!keys.length) return;
   const vals = keys.map(k => rules[k](body[k])); run(`UPDATE tenants SET ${keys.map(k => k + '=?').join(',')} WHERE id=?`, ...vals, id); return keys;
 }
 R('PATCH', '/api/settings', 'manager', async c => {
+  if (c.body.ai_enabled) need(get("SELECT 1 FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved'", c.tenantId), 'Approve the menu first, so Susan has something true to say.');
   const keys = patch(c.tenantId, c.body, RULES) || [];
   if ('music_id' in c.body) { if (c.body.music_id) need(mine('audio_assets', c, c.body.music_id).kind === 'music'); run('UPDATE tenants SET music_id=? WHERE id=?', c.body.music_id || null, c.tenantId); }
   tx(() => {
@@ -118,9 +122,9 @@ R('GET', '/api/billing', 'owner', c => { const t = get('SELECT * FROM tenants WH
 R('POST', '/api/billing/checkout', 'owner', async c => { need(B.stripeReady(), 'Card billing is not connected yet.', 409); return { url: await B.checkout(get('SELECT * FROM tenants WHERE id=?', c.tenantId)) }; }, T);
 
 // ---- Voiceovers for one restaurant
-const voiceMeta = q => { const kind = pick(q.kind || 'special', ['music', 'special', 'greeting', 'closed', 'overflow']); const s = day(q.starts_on), e = day(q.ends_on); need(!s || !e || s <= e, 'The end date is before the start date.'); return { kind, name: str(q.name, 80) || 'Untitled', play_on: pick(q.play_on || 'both', ['answer', 'hold', 'both']), starts_on: s, ends_on: e }; };
+const voiceMeta = q => { const kind = pick(q.kind || 'special', ['music', 'special', 'greeting', 'closed', 'overflow']); const s = day(q.starts_on), e = day(q.ends_on); need(!s || !e || s <= e, 'The end date is before the start date.'); return { kind, name: str(q.name, 80) || 'Untitled', play_on: pick(q.play_on || 'both', ['answer', 'hold', 'both']), starts_on: s, ends_on: e, price_cents: kind === 'special' && q.price ? K.parsePrices(q.price)[0].cents : 'price' in q ? null : q.price_cents ?? null }; };
 function addAsset(tenantId, m, a, extra) {
-  return Number(run('INSERT INTO audio_assets (tenant_id,kind,name,file,seconds,source,script,play_on,starts_on,ends_on,batch,rights_note,rights_user,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', tenantId, m.kind, m.name, a.file, a.seconds, extra.source, extra.script || '', m.play_on, m.starts_on, m.ends_on, extra.batch || null, extra.rights, extra.user, Date.now()).lastInsertRowid);
+  return Number(run('INSERT INTO audio_assets (tenant_id,kind,name,file,seconds,source,script,play_on,starts_on,ends_on,batch,rights_note,rights_user,created_at,price_cents) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', tenantId, m.kind, m.name, a.file, a.seconds, extra.source, extra.script || '', m.play_on, m.starts_on, m.ends_on, extra.batch || null, extra.rights, extra.user, Date.now(), m.price_cents).lastInsertRowid);
 }
 const RIGHTS = { music: 'Confirmed: licensed for telephone hold use', voice: 'Confirmed: permission to use this recording' };
 async function makeAsset(c, meta, tenantForTts) {
@@ -133,32 +137,47 @@ R('GET', '/api/audio', 'manager', c => { const t = get('SELECT * FROM tenants WH
 R('POST', '/api/audio', 'manager', async c => { const m = metaOf(c), [a, x] = await makeAsset(c, m, c.tenantId), id = addAsset(c.tenantId, m, a, x); audit(c, 'voiceover.add', m.name); await Au.syncAudio(c.tenantId); return { id }; }, { tenant: true, upload: true });
 R('PATCH', '/api/audio/:id', 'manager', async c => {
   const a = mine('audio_assets', c, c.p.id), m = voiceMeta({ ...a, ...c.body, kind: a.kind });
-  run('UPDATE audio_assets SET name=?,play_on=?,starts_on=?,ends_on=?,live=?,sort=? WHERE id=?', m.name, m.play_on, m.starts_on, m.ends_on, 'live' in c.body ? (c.body.live ? 1 : 0) : a.live, 'sort' in c.body ? int(c.body.sort, -1000, 1000) : a.sort, a.id);
+  run('UPDATE audio_assets SET name=?,play_on=?,starts_on=?,ends_on=?,price_cents=?,script=?,live=?,sort=? WHERE id=?', m.name, m.play_on, m.starts_on, m.ends_on, m.price_cents, 'script' in c.body ? str(c.body.script, 3000) : a.script, 'live' in c.body ? (c.body.live ? 1 : 0) : a.live, 'sort' in c.body ? int(c.body.sort, -1000, 1000) : a.sort, a.id);
   audit(c, 'voiceover.update', m.name); await Au.syncAudio(c.tenantId); return { ok: true };
 }, T);
 R('DELETE', '/api/audio/:id', 'manager', async c => { const a = mine('audio_assets', c, c.p.id); run('DELETE FROM audio_assets WHERE id=?', a.id); run('UPDATE tenants SET music_id=NULL WHERE id=? AND music_id=?', c.tenantId, a.id); Au.dropFile(a.file); audit(c, 'voiceover.delete', a.name); await Au.syncAudio(c.tenantId); return { ok: true }; }, T);
 R('GET', '/api/audio/:id/file', 'manager', c => ({ sendFile: Au.assetPath(mine('audio_assets', c, c.p.id).file) }), T);
 R('GET', '/api/onair/:which', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), w = pick(c.p.which, ['hold', 'answer', 'closed', 'overflow']); return { sendFile: w === 'hold' ? path.join(cfg.mohDir, `t${t.id}`, `hold-${t.audio_sig}.wav`) : path.join(cfg.promptDir, `t${t.id}`, w + '.wav') }; }, T);
 
+// ---- What Susan knows
+const fact = f => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, category: f.category, prices: K.showPrices(JSON.parse(f.prices)), source_url: f.source_url, origin: f.origin, status: f.status, gone: !!f.gone, next: f.next ? { ...JSON.parse(f.next), prices: K.showPrices(JSON.parse(JSON.parse(f.next).prices)) } : null });
+R('GET', '/api/brain', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId); return { tenant: pubTenant(t), ready: !!cfg.aiSipUri, minutes: Math.ceil(K.aiSeconds(t.id) / 60), greeting: K.greeting(t), knowledge: K.knowledge(t), facts: all("SELECT * FROM facts WHERE tenant_id=? AND status!='rejected' ORDER BY kind, category, id", t.id).map(fact) }; }, T);
+R('POST', '/api/brain/read', 'manager', async c => { need(!A.limited('read:' + c.tenantId, 6, 36e5), 'Read this site again in an hour.', 429); audit(c, 'website.read.request'); return K.readSite(c.tenantId); }, T);
+R('POST', '/api/brain/menu', 'manager', async c => { const txt = c.raw ? await pdfText(c.raw) : str(c.body.text, 60000, 10), found = menuFromLines(txt.split('\n').map(t => ({ t: clean(t.replace(/\.{3,}/g, ' '), 400), head: 0 })).filter(l => l.t), '').map(f => ({ ...f, fkey: norm(f.title) })); need(found.length, 'No prices were found in that. Put each item on its own line, like: Garlic knots 6.99'); audit(c, 'menu.import', found.length); return { ...K.merge(c.tenantId, found, false), found: found.length }; }, { tenant: true, upload: true });
+R('POST', '/api/brain/approve', 'manager', async c => { need(Array.isArray(c.body.ids) && c.body.ids.length <= 1000); K.approve(c.tenantId, c.body.ids.map(Number)); audit(c, 'facts.approve', c.body.ids.length); await P.applyConfig(); return { ok: true }; }, T);
+const factBody = b => ({ title: str(b.title, 200, 1), body: str(b.body, 600), category: str(b.category, 50), prices: JSON.stringify(K.parsePrices(b.prices)) });
+R('POST', '/api/brain/facts', 'manager', c => { const kind = pick(c.body.kind, ['menu', 'faq', 'note', 'contact']), f = factBody(c.body), k = norm(f.title); need(k); run("INSERT INTO facts (tenant_id,kind,fkey,title,body,category,prices,origin,status,updated_at) VALUES (?,?,?,?,?,?,?,'manual','approved',?) ON CONFLICT(tenant_id,kind,fkey) DO UPDATE SET title=excluded.title,body=excluded.body,category=excluded.category,prices=excluded.prices,origin='manual',status='approved',next=NULL,gone=0", c.tenantId, kind, k, f.title, f.body, f.category, f.prices, Date.now()); audit(c, 'facts.add', f.title); return { ok: true }; }, T);
+R('PATCH', '/api/brain/facts/:id', 'manager', c => { const o = mine('facts', c, c.p.id); need(o.kind !== 'hours', 'Change hours in Settings.'); const f = factBody(c.body); run("UPDATE facts SET title=?,body=?,category=?,prices=?,origin='manual',status='approved',next=NULL,gone=0,updated_at=? WHERE id=?", f.title, f.body, f.category, f.prices, Date.now(), o.id); audit(c, 'facts.edit', f.title); return { ok: true }; }, T);
+R('DELETE', '/api/brain/facts/:id', 'manager', c => { const o = mine('facts', c, c.p.id); if (o.origin === 'manual') run('DELETE FROM facts WHERE id=?', o.id); else run("UPDATE facts SET status='rejected',next=NULL WHERE id=?", o.id); audit(c, 'facts.remove', o.title); return { ok: true }; }, T);
+// ---- Orders on the store's tablet
+R('GET', '/api/orders', 'employee', c => all("SELECT * FROM orders WHERE tenant_id=? AND status!='draft' ORDER BY id DESC LIMIT 100", c.tenantId).map(K.show), T);
+const STEP = { accepted: ['placed'], ready: ['accepted', 'placed'], done: ['ready', 'accepted'], canceled: ['placed', 'accepted', 'ready'] };
+R('POST', '/api/orders/:id', 'employee', c => { const o = mine('orders', c, c.p.id), s = pick(c.body.status, Object.keys(STEP)); need(STEP[s].includes(o.status), 'Someone already updated that order.', 409); run('UPDATE orders SET status=?, user_id=?, accepted_at=COALESCE(accepted_at,?), ready_at=CASE WHEN ?=\'ready\' THEN ? ELSE ready_at END WHERE id=?', s, c.user.id, Date.now(), s, Date.now(), o.id); audit(c, 'order.' + s, '#' + o.number); P.bus.emit('change', c.tenantId); return { ok: true }; }, T);
+
 // ---- Central Command (platform admin only)
 const tile = t => { const today = Au.localDay(t.timezone), l = Au.liveAudio(t, today), live = [...new Map([...l.answer, ...l.hold].map(a => [a.id, a])).values()];
-  return { ...pubTenant(t), contact_name: t.contact_name, contact_phone: t.contact_phone, contact_email: t.contact_email, address: t.address, notes: t.notes, external_id: t.external_id, live: live.map(a => ({ id: a.id, name: a.name, ends_on: a.ends_on })), calls_now: P.liveCount(t.id), staff_online: P.snapshot(t.id).team.filter(u => u.available && u.state !== 'offline').length,
+  return { ...pubTenant(t), review: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND status!='rejected' AND (status='pending' OR next IS NOT NULL OR (gone=1 AND status='approved'))", t.id).n, menu_items: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved'", t.id).n, orders_open: K.openOrders(t.id).length, contact_name: t.contact_name, contact_phone: t.contact_phone, contact_email: t.contact_email, address: t.address, notes: t.notes, external_id: t.external_id, live: live.map(a => ({ id: a.id, name: a.name, ends_on: a.ends_on })), calls_now: P.liveCount(t.id), staff_online: P.snapshot(t.id).team.filter(u => u.available && u.state !== 'offline').length,
     calls_today: get('SELECT COUNT(*) n FROM calls WHERE tenant_id=? AND started_at>?', t.id, Date.now() - 864e5).n }; };
 R('GET', '/api/admin/restaurants', 'admin', () => all('SELECT * FROM tenants ORDER BY name COLLATE NOCASE').map(tile));
-const DETAILS = { group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
-const ADMIN = { ...DETAILS, name: RULES.name, timezone: zone, did, status: v => pick(v, ['setup', 'active', 'suspended']), max_calls: v => int(v, 1, 500), price_cents: v => int(v, 0, 1e6), included_minutes: v => int(v, 0, 1e6), answer_mode: RULES.answer_mode };
+const DETAILS = { website: v => siteUrl(v), group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
+const ADMIN = { ...DETAILS, name: RULES.name, timezone: zone, did, status: v => pick(v, ['setup', 'active', 'suspended']), max_calls: v => int(v, 1, 500), price_cents: v => int(v, 0, 1e6), included_minutes: v => int(v, 0, 1e6), ai_minutes_cap: v => int(v, 0, 1e6), answer_mode: RULES.answer_mode };
 const didFree = (d, id) => { if (d) need(!get('SELECT 1 FROM tenants WHERE did=? AND id!=?', did(d), id), 'That phone number is already assigned.', 409); };
 function createTenant(b, src) {
-  didFree(b.did, 0); const name = str(b.name, 80, 1);
+  if (src.user) need(b.website, 'A website is required. Susan learns the menu from it.'); didFree(b.did, 0); const name = str(b.name, 80, 1);
   const id = Number(run('INSERT INTO tenants (name,status,external_id,created_at) VALUES (?,?,?,?)', name, 'setup', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
   patch(id, Object.fromEntries(Object.entries(b).filter(([k, v]) => k in ADMIN && k !== 'status' && v !== '' && v != null)), ADMIN);
   for (let d = 0; d < 7; d++) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', id, d, '11:00', '21:00');
   audit({ ...src, tenantId: id }, 'restaurant.add', name); return id;
 }
-R('POST', '/api/admin/restaurants', 'admin', async c => { const id = tx(() => createTenant(c.body, c)); await Au.syncAudio(id); return { id }; });
+R('POST', '/api/admin/restaurants', 'admin', async c => { const id = tx(() => createTenant(c.body, c)); await Au.syncAudio(id); K.readSite(id).catch(() => {}); return { id }; });
 R('PATCH', '/api/admin/restaurants/:id', 'admin', async c => {
   const t = get('SELECT * FROM tenants WHERE id=?', +c.p.id); need(t, 'Not found.', 404); didFree(c.body.did, t.id);
-  if (c.body.status === 'active') need(('did' in c.body ? c.body.did : t.did), 'Assign a phone number before turning this restaurant on.');
+  if (c.body.status === 'active') need(('did' in c.body ? c.body.did : t.did), 'Assign a phone number before turning this restaurant on.'); if (c.body.status === 'active') need('website' in c.body ? c.body.website : t.website, 'Add the website before turning this restaurant on.');
   patch(t.id, c.body, ADMIN); audit({ ...c, tenantId: t.id }, 'restaurant.update', Object.keys(c.body).join(', ')); 
   if (c.body.status === 'suspended') P.bus.emit('tenant-end', t.id);
   await Au.syncAudio(t.id); await P.applyConfig(); return { ok: true };
@@ -188,17 +207,21 @@ const sameSecret = (a, b) => a && b && crypto.timingSafeEqual(Buffer.from(A.sha(
 R('POST', '/api/crm/restaurants', null, async c => {
   need(!A.limited('crm:' + c.ip, 300, 6e4), 'Too many requests.', 429); need(sameSecret((c.req.headers.authorization || '').replace(/^Bearer /, ''), process.env.CRM_KEY), 'Invalid CRM key.', 401); c.body = crmBody(c.rawText);
   const ext = str(String(c.body.external_id ?? ''), 100, 1), old = get('SELECT * FROM tenants WHERE external_id=?', ext);
-  if (!old) { const id = tx(() => createTenant({ ...c.body, external_id: ext, did: undefined, price_cents: undefined, included_minutes: undefined, max_calls: undefined }, { ip: c.ip })); await Au.syncAudio(id); return { id, created: true }; }
+  if (!old) { const id = tx(() => createTenant({ ...c.body, external_id: ext, did: undefined, price_cents: undefined, included_minutes: undefined, max_calls: undefined }, { ip: c.ip })); await Au.syncAudio(id); if (c.body.website) K.readSite(id).catch(() => {}); return { id, created: true }; }
   // The CRM owns contact details only. It can never change phone numbers, status, limits or price.
-  patch(old.id, Object.fromEntries(Object.entries(c.body).filter(([, v]) => v !== '' && v != null)), { ...DETAILS, name: RULES.name, timezone: zone }); audit({ tenantId: old.id, ip: c.ip }, 'crm.update'); await P.applyConfig(); return { id: old.id, created: false };
+  const newSite = c.body.website && siteUrl(c.body.website) !== old.website; patch(old.id, Object.fromEntries(Object.entries(c.body).filter(([, v]) => v !== '' && v != null)), { ...DETAILS, name: RULES.name, timezone: zone }); audit({ tenantId: old.id, ip: c.ip }, 'crm.update'); await P.applyConfig(); if (newSite) K.readSite(old.id).catch(() => {}); return { id: old.id, created: false };
 }, { rawText: true });
+// The voice provider calls these during a live call. It must know our key AND name a call that is live right now.
+const aiAuth = c => { need(!A.limited('ai:' + c.ip, 3000, 6e4), 'Too many requests.', 429); need(K.keyOk(c.req.headers.authorization), 'Invalid key.', 401); };
+R('POST', '/api/ai/start', null, c => { aiAuth(c); const s = K.start(c.body.call_sid || c.body.call_id); need(s, 'No live call with that ID.', 404); return { type: 'conversation_initiation_client_data', dynamic_variables: s }; });
+R('POST', '/api/ai/order', null, c => { aiAuth(c); const s = K.order(c.body.call_id, c.body); need(s, 'No live call with that ID.', 404); return s; });
 R('POST', '/api/stripe/webhook', null, c => { need(B.webhook(c.rawText, c.req.headers['stripe-signature']), 'Bad signature.', 400); return { ok: true }; }, { rawText: true });
 
 export async function handle(req, url, ip, readBody) {
   const hits = routes.filter(r => r.re.test(url.pathname)), r = hits.find(r => r.method === req.method);
   if (!r) throw err(hits.length ? 405 : 404, 'Not found.');
   const c = { req, ip, query: url.searchParams, p: r.re.exec(url.pathname).groups || {}, body: {} };
-  const machine = url.pathname === '/api/stripe/webhook' || url.pathname === '/api/crm/restaurants';
+  const machine = url.pathname === '/api/stripe/webhook' || url.pathname === '/api/crm/restaurants' || url.pathname.startsWith('/api/ai/');
   if (req.method !== 'GET' && !machine) need(req.headers.origin === cfg.origin, 'Request blocked.', 403); // CSRF: same-origin only
   if (r.role) {
     c.session = A.sessionOf(req); need(c.session, 'Please sign in.', 401); c.user = c.session.user;

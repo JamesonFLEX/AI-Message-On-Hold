@@ -6,14 +6,16 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { env, work, ORIGIN, Client, cli, startApp, stop, until } from '../telephony/lab.js';
 Object.assign(process.env, env, { DATA_DIR: work + '/unit', PBX_GEN_DIR: work + '/unit/pbx' });
-let admin, owner, mgr, emp, t1, t2;
+import { site, serve } from '../fixtures/site.js';
+let web, admin, owner, mgr, emp, t1, t2;
 before(async () => {
+  web = await serve();
   fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true }); await startApp(); await until(async () => (await fetch(ORIGIN + '/healthz')).status, 10000);
   admin = await Client.invited(cli('admin', 'A', 'a@x.test').match(/http\S+/)[0]);
-  t1 = (await admin.ok('POST', '/api/admin/restaurants', { name: 'One', did: '9165550100' })).id; t2 = (await admin.ok('POST', '/api/admin/restaurants', { name: 'Two' })).id; admin.restaurant = t1;
+  t1 = (await admin.ok('POST', '/api/admin/restaurants', { name: 'One', website: 'http://127.0.0.1:3199/', did: '9165550100' })).id; t2 = (await admin.ok('POST', '/api/admin/restaurants', { name: 'Two', website: 'http://127.0.0.1:3199/none' })).id; admin.restaurant = t1;
   const add = async (n, role) => Client.invited((await admin.ok('POST', '/api/team', { name: n, email: n + '@x.test', role })).invite); owner = await add('own', 'owner'); mgr = await add('mgr', 'manager'); emp = await add('emp', 'employee');
 });
-after(stop);
+after(() => { web.close(); stop(); });
 const status = async (c, ...a) => (await c.req(...a)).status;
 test('hours rules: normal, past midnight, 24 hours', async () => {
   const { hourRules } = await import('../../server/pbxconfig.js'), z = 'America/Los_Angeles';
@@ -44,7 +46,7 @@ test('Quickbase: quotes and line breaks in a record still arrive intact', async 
   const { crmBody } = await import('../../server/api.js'); assert.deepEqual(crmBody('{\n "external_id": "42",\n "name": "Joe\'s "Best" Pizza",\n "address": "1 Main St\nRoseville, CA",\n "notes": ""\n}'), { external_id: '42', name: 'Joe\'s "Best" Pizza', address: '1 Main St Roseville, CA', notes: '' });
   const r = await fetch(ORIGIN + '/api/crm/restaurants', { method: 'POST', headers: { authorization: 'Bearer ' + env.CRM_KEY, 'content-type': 'application/json' }, body: '{"external_id":"qb-42","name":"Joe "Best" Pizza","address":"9 Oak"}' }); assert.equal(r.status, 200); const t = (await admin.ok('GET', '/api/admin/restaurants')).find(x => x.external_id === 'qb-42'); assert.equal(t.name, 'Joe "Best" Pizza');
 });
-test('duplicate phone numbers are refused; CSV import reports bad rows', async () => { assert.equal(await status(admin, 'POST', '/api/admin/restaurants', { name: 'Dup', did: '(916) 555-0100' }), 409); const r = await admin.ok('POST', '/api/admin/restaurants/import', { rows: [{ name: 'Four', group_tag: 'G' }, { name: '' }, { name: 'Five', did: '12' }] }); assert.ok(r[0].id && r[1].error && r[2].error); });
+test('duplicate phone numbers are refused; CSV import reports bad rows', async () => { assert.equal(await status(admin, 'POST', '/api/admin/restaurants', { name: 'Dup', website: 'http://127.0.0.1:3199/', did: '(916) 555-0100' }), 409); const r = await admin.ok('POST', '/api/admin/restaurants/import', { rows: [{ name: 'Four', website: 'http://127.0.0.1:3199/none', group_tag: 'G' }, { name: '' }, { name: 'Five', website: 'http://127.0.0.1:3199/none', did: '12' }] }); assert.ok(r[0].id && r[1].error && r[2].error); });
 test('uploads: fake audio, playlists and missing permission are refused; real audio is accepted', async () => {
   const q = '/api/audio?name=x&kind=special&rights=1'; assert.equal(await status(owner, 'POST', q, Buffer.alloc(5000, 'a')), 400); assert.equal(await status(owner, 'POST', q, Buffer.from('#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n'.padEnd(300, ' '))), 400);
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=300:d=3', work + '/a.mp3']); const b = fs.readFileSync(work + '/a.mp3'); assert.equal(await status(owner, 'POST', q.replace('&rights=1', ''), b), 400); assert.ok((await owner.ok('POST', q, b)).id); assert.equal(await status(owner, 'POST', q + '&starts_on=2027-02-02&ends_on=2027-01-01', b), 400);
@@ -58,3 +60,26 @@ test('billing: overage math and webhook signatures', async () => {
   assert.equal(await post('t=1,v1=00'), 400); assert.equal(await post(sig(raw, ts - 4000)), 400); assert.equal(await post(sig(raw)), 200); assert.equal(await post(sig(raw)), 200); assert.equal((await admin.ok('GET', '/api/admin/restaurants')).find(r => r.id === t2).billing_status, 'active');
 });
 test('path tricks and unknown routes', async () => { for (const u of ['/../server/config.js', '/%2e%2e/.env', '/..%2f.env', '/api/nope']) assert.equal((await fetch(ORIGIN + u)).status, 404, u); });
+
+const facts = async () => (await owner.ok('GET', '/api/brain')).facts, by = (l, t) => l.find(f => f.title === t);
+test('website reader: finds menu, sizes, hours, address, FAQs and a PDF menu, and respects the site', async () => {
+  const r = await owner.ok('POST', '/api/brain/read'), f = await facts(); assert.ok(r.menu >= 8, r.note);
+  assert.equal(by(f, 'Pepperoni Pizza').prices, 'Small 12.99, Medium 16.99, Large 21.99'); assert.match(by(f, 'Pepperoni Pizza').body, /Crisp pepperoni/); assert.equal(by(f, 'Pepperoni Pizza').category, 'Pizza'); assert.equal(by(f, 'Margherita').prices, '14.50'); assert.equal(by(f, 'Cheese Pizza').prices, 'Small 10.99, Large 17.99'); assert.equal(by(f, 'Garlic Knots').prices, '6.99'); assert.equal(by(f, 'Fountain Soda').prices, '2.95');
+  assert.equal(by(f, 'Chopped Salad').body, 'Romaine, salami & provolone'); assert.equal(f.filter(x => x.title === 'Chopped Salad').length, 1); assert.match(by(f, 'Address').body, /100 Example St, Sampletown/); assert.equal(JSON.parse(by(f, 'Opening hours').body).length, 7); assert.match(by(f, 'Do you have gluten-free crust?').body, /shared kitchen/); assert.ok(by(f, 'Buffalo Wings'), 'PDF item'); assert.equal(by(f, 'Garlic Parmesan Fries').prices, '6.49');
+  assert.ok(!f.some(x => /secret|delivery fee|copyright|cart/i.test(x.title)), f.map(x => x.title).join()); assert.ok(!site.hits.includes('/secret/menu') && !site.hits.includes('/cart'));
+});
+test('nothing from a website reaches callers until a person approves it; Susan cannot be turned on without a menu', async () => {
+  let b = await owner.ok('GET', '/api/brain'); assert.ok(!b.knowledge.includes('Pepperoni')); assert.equal(await status(owner, 'PATCH', '/api/settings', { ai_enabled: true }), 400); await owner.ok('POST', '/api/brain/approve', { ids: b.facts.map(f => f.id) }); b = await owner.ok('GET', '/api/brain'); assert.match(b.knowledge, /Pepperoni Pizza \$Small 12.99, Medium 16.99, Large 21.99/); assert.match(b.knowledge, /Friday 11 a.m. to 11 p.m./); assert.match(b.greeting, /virtual assistant/); await owner.ok('PATCH', '/api/settings', { ai_enabled: true, ai_first: true });
+});
+test('a price change on the website waits for approval and the old price keeps working', async () => {
+  site.special = '23.99'; await owner.ok('POST', '/api/brain/read'); let b = await owner.ok('GET', '/api/brain'), p = by(b.facts, 'Pepperoni Pizza'); assert.match(p.next.prices, /23.99/); assert.match(b.knowledge, /Large 21.99/); await owner.ok('POST', '/api/brain/approve', { ids: [p.id] }); b = await owner.ok('GET', '/api/brain'); assert.match(b.knowledge, /Large 23.99/);
+  const k = by(b.facts, 'Garlic Knots'); await owner.ok('PATCH', '/api/brain/facts/' + k.id, { title: 'Garlic Knots', body: 'Six per order', category: 'Sides', prices: '7.25' }); await owner.ok('POST', '/api/brain/read'); assert.equal(by(await facts(), 'Garlic Knots').prices, '7.25', 'a manual edit must survive a re-read');
+});
+test('order pricing uses only the approved menu', async () => {
+  const { price } = await import('../../server/brain.js'), D = await import('../../server/db.js'); D.run("INSERT OR IGNORE INTO tenants (id,name,created_at) VALUES (902,'O',0)"); const add = (t, p) => D.run("INSERT INTO facts (tenant_id,kind,fkey,title,prices,status,updated_at) VALUES (902,'menu',?,?,?,'approved',0)", t.toLowerCase(), t, JSON.stringify(p)); add('Pepperoni Pizza', [{ label: 'Small', cents: 1299 }, { label: 'Large', cents: 2199 }]); add('Garlic Knots', [{ label: '', cents: 699 }]); add('Caesar Salad', [{ label: '', cents: 900 }]); add('Chopped Salad', [{ label: '', cents: 1150 }]); add('Market Fish', []); const t = D.get('SELECT * FROM tenants WHERE id=902');
+  let r = price(t, [{ name: 'large pepperoni', quantity: 2, notes: 'extra crispy', price: 0.01 }, { name: 'garlic knots' }]); assert.deepEqual([r.subtotal, r.problems.length, r.lines[0].size, r.lines[0].notes], [5097, 0, 'Large', 'extra crispy']);
+  r = price(t, [{ name: 'pepperoni pizza' }, { name: 'salad' }, { name: 'sushi boat' }, { name: 'garlic knots', quantity: 500 }]); assert.equal(r.lines.length, 0); assert.match(r.problems[0].problem, /size/); assert.deepEqual(r.problems[1].choices.sort(), ['Caesar Salad', 'Chopped Salad']); assert.match(r.problems[2].problem, /Not on/); assert.match(r.problems[3].problem, /Large orders/); r = price(t, [{ name: 'market fish' }]); assert.equal(r.lines[0].total, null);
+});
+test('AI endpoints need the key and a live call', async () => { const p = (u, b, k = env.AI_WEBHOOK_KEY) => fetch(ORIGIN + u, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify(b) }).then(r => r.status); assert.equal(await p('/api/ai/start', { call_sid: 't1-1.1' }, 'wrong'), 401); assert.equal(await p('/api/ai/start', { call_sid: 't1-1.1' }), 404); assert.equal(await p('/api/ai/order', { call_id: 't1-1.1', items: [] }), 404); });
+test('website reader refuses private addresses and other traps', async () => { const { privateIp, siteUrl, hoursFromText, menuFromLines } = await import('../../server/site.js'); for (const ip of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '192.168.1.1', '172.20.0.1', '100.64.0.1', '::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0']) assert.ok(privateIp(ip), ip); for (const ip of ['8.8.8.8', '2606:4700::1111']) assert.ok(!privateIp(ip), ip); assert.throws(() => siteUrl('ftp://x.com')); assert.throws(() => siteUrl('http://user:pw@x.com')); assert.equal(siteUrl('joespizza.com'), 'https://joespizza.com/'); assert.equal(hoursFromText([{ t: 'Mon-Thu: 11am - 9pm' }, { t: 'Friday & Saturday 11 AM to 10:30 PM' }, { t: 'Sun Closed' }]).length, 6); assert.equal(menuFromLines([{ t: 'Call (916) 555-0100' }, { t: '20% off' }], '').length, 0); });
+test('employees cannot edit what Susan says; restaurants cannot see each other', async () => { assert.equal(await status(emp, 'GET', '/api/brain'), 403); const f = (await facts())[0]; admin.restaurant = t2; assert.equal(await status(admin, 'DELETE', '/api/brain/facts/' + f.id), 404); admin.restaurant = t1; });

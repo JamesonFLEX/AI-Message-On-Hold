@@ -13,7 +13,7 @@ if [[ ! -f .env ]]; then
   cp .env.example .env; chmod 600 .env
   put() { sed -i "s|^$1=.*|$1=$2|" .env; }
   put SIP_HOST "$host"; put TURN_HOST "$host"; put PUBLIC_ORIGIN "https://$host"; put PUBLIC_IP "$ip"; put ACME_EMAIL "$mail"; put VAPID_CONTACT "mailto:$mail"
-  for k in APP_SECRET AMI_SECRET TURN_SECRET CRM_KEY; do put $k "$(openssl rand -hex 32)"; done
+  for k in APP_SECRET AMI_SECRET TURN_SECRET CRM_KEY AI_WEBHOOK_KEY; do put $k "$(openssl rand -hex 32)"; done
   own=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K\S+'); [[ $own == "$ip" ]] || put PRIVATE_IP "$own"
 fi
 deploy/firewall.sh

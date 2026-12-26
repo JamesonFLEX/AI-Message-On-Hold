@@ -44,6 +44,23 @@ export class Caller {
   hangup() { if (this.ended) return; if (!this.answeredAt) { this.tx(this.hdr('CANCEL', `sip:${this.number}@${this.host}:${this.port}`, this.branch, 1) + 'Content-Length: 0\r\n\r\n'); setTimeout(() => this.finish(), 300); return; } this.tx(this.hdr('BYE', this.target, 'z9hG4bK' + crypto.randomBytes(6).toString('hex'), ++this.cseq) + 'Content-Length: 0\r\n\r\n'); setTimeout(() => this.finish(), 1500); }
   finish() { if (this.ended) return; this.ended = true; this.endedAt = Date.now(); live.delete(this); clearInterval(this.rt); clearInterval(this.rtpT); setTimeout(() => { try { this.sip.close(); this.rtp.close(); } catch {} }, 400); this.fin(); }
 }
+// Stands in for the voice provider: answers calls from our server, speaks with a tone, and can hand the caller back.
+export class FakeAgent {
+  constructor({ port = 5970, ip = '127.0.0.4', tone = 2300 } = {}) { Object.assign(this, { port, ip, tone, calls: [], mode: 'answer' }); }
+  async start() { this.s = dgram.createSocket('udp4'); this.s.on('message', (m, r) => this.msg(m.toString(), r)); await new Promise(k => this.s.bind(this.port, this.ip, k)); return this; }
+  async msg(t, r) {
+    const g = k => new RegExp(`^${k}:\\s*(.*)$`, 'mi').exec(t)?.[1]?.trim(), m = t.split(' ')[0], id = g('Call-ID'); let c = this.calls.find(c => c.id === id); if (m.startsWith('SIP/2.0')) { if (c) c.last = +t.slice(8, 11); return; }
+    const res = (code, x = '', b = '') => this.s.send(`SIP/2.0 ${code}\r\n${t.split('\r\n').filter(l => /^(Via|From|Call-ID|CSeq|Record-Route):/i.test(l)).join('\r\n')}\r\nTo: ${g('To')}${/tag=/.test(g('To')) ? '' : ';tag=ag' + id.slice(0, 6)}\r\nContact: <sip:susan@${this.ip}:${this.port}>\r\n${x}Content-Length: ${b.length}\r\n\r\n${b}`, r.port, r.address);
+    if (m === 'INVITE' && !c) {
+      if (this.mode === 'busy') return res('486 Busy Here'); if (this.mode === 'silent') return;
+      c = new Caller({ tone: this.tone, ip: this.ip }); Object.assign(c, { id, r, from: g('To'), callId: g('X-CALL-ID'), peer: g('From'), target: /<([^>]+)>/.exec(g('Contact'))[1] }); c.rtp = await bind(this.ip); c.rtp.on('message', p => { if ((p[1] & 127) === 0) { const a = new Int16Array(p.length - 12); for (let i = 12; i < p.length; i++) a[i - 12] = lin[p[i]]; c.heard.push(a); } }); this.calls.push(c);
+      const ip = /c=IN IP4 (\S+)/.exec(t)[1]; c.host = ip; c.startRtp(+/m=audio (\d+)/.exec(t)[1]); res('200 OK', 'Content-Type: application/sdp\r\n', `v=0\r\no=a 1 1 IN IP4 ${this.ip}\r\ns=-\r\nc=IN IP4 ${this.ip}\r\nt=0 0\r\nm=audio ${c.rtp.address().port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n`); return; }
+    if (m === 'INVITE') return; if (m === 'BYE') { res('200 OK'); c?.stop?.(); if (c) { c.ended = true; clearInterval(c.rtpT); } return; } if (m === 'OPTIONS' || m === 'NOTIFY') return res('200 OK');
+  }
+  req(c, m, x = '') { c.n = (c.n || 0) + 1; this.s.send(`${m} ${c.target} SIP/2.0\r\nVia: SIP/2.0/UDP ${this.ip}:${this.port};branch=z9hG4bK${crypto.randomBytes(6).toString('hex')};rport\r\nMax-Forwards: 70\r\nFrom: ${c.from};tag=ag${c.id.slice(0, 6)}\r\nTo: ${c.peer}\r\nCall-ID: ${c.id}\r\nCSeq: ${c.n} ${m}\r\nContact: <sip:susan@${this.ip}:${this.port}>\r\n${x}Content-Length: 0\r\n\r\n`, c.r.port, c.r.address); }
+  refer(c, to) { this.req(c, 'REFER', `Refer-To: <sip:${to}@localhost>\r\n`); } bye(c) { this.req(c, 'BYE'); c.ended = true; clearInterval(c.rtpT); } vanish(c) { c.ended = true; clearInterval(c.rtpT); }
+  stop() { this.calls.forEach(c => { clearInterval(c.rtpT); c.rtp.close(); }); this.s.close(); }
+}
 // How strongly one frequency is present: 0 is none, 1 is a pure tone. Uses the loudest 100 ms windows.
 export function tone(s, f) {
   const N = 800, r = []; for (let o = 0; o + N <= s.length; o += N) { let a = 0, b = 0, e = 0; for (let i = 0; i < N; i++) { const v = s[o + i], p = 2 * Math.PI * f * i / 8000; a += v * Math.cos(p); b += v * Math.sin(p); e += v * v; } r.push(e > N * 900 ? 2 * (a * a + b * b) / (N * e) : 0); }

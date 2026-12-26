@@ -1,0 +1,16 @@
+{
+  "name": "order",
+  "description": "Checks or sends the caller's pickup order. Use confirmed=false to get exact items, prices and problems. Use confirmed=true only after the caller agreed to the read-back, gave a name and chose how to pay.",
+  "method": "POST",
+  "url": "https://SIP_HOST/api/ai/order",
+  "headers": { "Authorization": "Bearer AI_WEBHOOK_KEY (stored as a workspace secret)" },
+  "timeout_seconds": 10,
+  "body": {
+    "call_id": "from dynamic variable system__call_sid, never from the conversation",
+    "items": [{ "name": "menu item as listed", "size": "if it has sizes", "quantity": 1, "notes": "changes to this item" }],
+    "confirmed": false,
+    "customer_name": "name for the order",
+    "payment": "pickup or transfer",
+    "notes": "anything about the whole order"
+  }
+}

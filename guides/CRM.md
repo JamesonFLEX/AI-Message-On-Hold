@@ -11,6 +11,7 @@ Needs the phone server running first (GO-LIVE.md). GitHub Pages only hosts the d
 {
   "external_id": "[Record ID#]",
   "name": "[Restaurant Name]",
+  "website": "[Website]",
   "group_tag": "[Brand]",
   "contact_name": "[Contact Name]",
   "contact_phone": "[Phone]",
@@ -30,7 +31,7 @@ POST https://phones.yourdomain.com/api/crm/restaurants
 Authorization: Bearer <CRM_KEY from .env>
 Content-Type: application/json
 
-{ "external_id": "CRM record ID", "name": "Restaurant name", "group_tag": "Domino's",
+{ "external_id": "CRM record ID", "name": "Restaurant name", "website": "joespizza.com", "group_tag": "Domino's",
   "contact_name": "", "contact_phone": "", "contact_email": "", "address": "", "timezone": "America/Los_Angeles", "notes": "" }
 ```
 - `external_id` and `name` are required. Sending the same `external_id` again updates that tile and never makes a duplicate.

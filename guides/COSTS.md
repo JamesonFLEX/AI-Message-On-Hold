@@ -40,6 +40,6 @@ Each restaurant is capped at 50 calls at once by default, and the server at 100,
 | | Cost per call | In V0.3 |
 |---|---|---|
 | **AI voice reading your specials** | Nothing extra. Generated once, played forever | Built |
-| **Two-way AI assistant** | Roughly 5 to 10 cents a minute on top of the phone cost | Prepared, off |
+| **Susan taking calls and orders** | Roughly 5 to 10 cents a minute on top of the phone cost | Built, off until connected. Each restaurant has a monthly minute cap |
 
 At 500 AI conversation minutes a month, two-way AI alone could cost $25 to $50 and erase the margin. Sell it as an add-on, not part of $49.

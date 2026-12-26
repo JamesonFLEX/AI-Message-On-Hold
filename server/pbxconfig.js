@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cfg } from './config.js';
-import { all } from './db.js';
+import { all, get } from './db.js';
 import { sipUser, sipDigest, SIP_REALM } from './auth.js';
 // Turns database records into Asterisk configuration. Only numeric IDs, digits and fixed keywords are ever
 // written, so restaurant or employee names can never inject configuration.
@@ -9,6 +9,7 @@ const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const aiMinutes = id => get('SELECT COALESCE(SUM(COALESCE(ai_ended,ai_started)-ai_started),0)/60000 m FROM calls WHERE tenant_id=? AND ai_started>=?', id, Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).m;
 export function hourRules(rows, tz) {
   const out = [];
   for (const { dow, open, close } of rows) {
@@ -36,7 +37,7 @@ export function render() {
     }
     f['queues.conf'].push('');
     if (t.did) { const d = t.did.replace(/\D/g, ''); for (const n of new Set([`+${d}`, d, d.length === 11 && d[0] === '1' ? d.slice(1) : d])) f['dids.conf'].push(`exten => ${n},1,Goto(${id},s,1)`); }
-    const action = a => a === 'ai' && !(t.ai_enabled && cfg.aiSipUri) ? 'voicemail' : a;
+    const action = a => a === 'ai' && !(t.ai_enabled && cfg.aiSipUri && aiMinutes(t.id) < t.ai_minutes_cap) ? 'voicemail' : a;
     const p = k => path.join(cfg.promptDir, id, k), L = (...x) => f['tenants.conf'].push(...x), n = ' same => n';
     L(`[${id}]`,
       `exten => s,1,Set(__TENANT=${t.id})`, `${n},Set(__CALLERCHAN=\${CHANNEL})`,
@@ -44,6 +45,7 @@ export function render() {
       `${n},UserEvent(AimohCall,Tenant: ${t.id},Stage: inbound)`,
       `${n},GotoIf($[\${GROUP_COUNT(${t.id}@tenant)} > ${t.max_calls} | \${GROUP_COUNT(all@all)} > \${MAXCALLS}]?full)`,
       `${n},Set(CHANNEL(musicclass)=${id})`);
+    const ai = !!(t.ai_enabled && cfg.aiSipUri && aiMinutes(t.id) < t.ai_minutes_cap);
     if (t.open_mode === 'closed') L(`${n},Goto(closed)`);
     if (t.open_mode === 'auto') {
       for (const c of all('SELECT day FROM closures WHERE tenant_id=?', t.id)) {
@@ -54,6 +56,8 @@ export function render() {
       if (rules.length) { for (const r of rules) L(`${n},GotoIfTime(${r}?open)`); L(`${n},Goto(closed)`); }
     }
     L(`${n}(open),NoOp(open)`);
+    // Susan first. If she is busy, unreachable or drops out, the caller simply continues to the specials and the team.
+    if (ai && t.ai_first) L(`${n},Set(AINEXT=${id},s,noai)`, `${n},Goto(act-ai,s,1)`, `${n}(noai),NoOp()`);
     if (t.answer_mode === 'busy_only') {
       // Staff ring first while the caller hears normal ringing. The message is only used when nobody is free.
       L(`${n},GotoIf($[\${QUEUE_MEMBER(${id},ready)} = 0]?message)`, `${n},Set(FIRST=1)`, `${n},Queue(${id},rc,,,${t.ring_timeout},,agent-start)`, `${n},GotoIf($["\${QUEUESTATUS}" = "CONTINUE"]?after)`, `${n},Set(QUEUE_PRIO=5)`);

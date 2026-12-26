@@ -14,17 +14,21 @@ const tidOfQueue = q => +(/^t(\d+)$/.exec(q || '')?.[1] || 0);
 const pending = new Set();
 function changed(t) { if (!t || pending.has(t)) return; pending.add(t); setTimeout(() => { pending.delete(t); bus.emit('change', t); }, 40); }
 const save = (c, sets, ...v) => run(`UPDATE calls SET ${sets} WHERE uniqueid=?`, ...v, c.id);
+const endAi = c => { if (c.ai) { c.ai = null; save(c, 'ai_ended=?', Date.now()); } };
+export const liveCall = id => calls.get(id);
 function finish(c, disposition) {
+  endAi(c); bus.emit('call-end', c.id);
   calls.delete(c.id); const now = Date.now();
   save(c, 'ended_at=?, disposition=COALESCE(disposition,?)', now, disposition); changed(c.tenant);
 }
 function memberState(m) { return !m?.online ? 'offline' : m.status === 2 || m.status === 3 || m.status === 7 || m.status === 8 ? 'on call' : m.status === 6 ? 'ringing' : 'ready'; }
+export const extra = { orders: () => [], drafts: () => [] };
 export function snapshot(tenantId) {
   const cs = [...calls.values()].filter(c => c.tenant === tenantId).sort((a, b) => a.started - b.started)
     .map(({ id, caller, name, state, started, queued, answered, user, holds }) => ({ id, caller, name, state, started, queued, answered, user, holds }));
   const team = all('SELECT id,name,role,available FROM users WHERE tenant_id=? AND active=1 AND pass_hash IS NOT NULL ORDER BY name', tenantId)
     .map(u => ({ ...u, available: !!u.available, state: memberState(members.get(u.id)) }));
-  return { now: Date.now(), phoneServer: pbx.up, calls: cs, team };
+  return { now: Date.now(), phoneServer: pbx.up, calls: cs, team, orders: extra.orders(tenantId), drafts: extra.drafts(cs.map(c => c.id)) };
 }
 export const liveCount = t => [...calls.values()].filter(c => c.tenant === t).length;
 export const totalCalls = () => calls.size;
@@ -45,11 +49,13 @@ function onEvent(e) {
         calls.set(n.id, n);
         run('INSERT OR IGNORE INTO calls (tenant_id,uniqueid,caller,caller_name,started_at) VALUES (?,?,?,?,?)', t, n.id, n.caller, n.name, n.started);
       } else if (c) {
+        if (e.Stage === 'ai') { c.state = 'ai'; c.ai = Date.now(); save(c, "ai_started=COALESCE(ai_started,?), disposition='ai'", c.ai); }
+        if (e.Stage === 'aifail') { endAi(c); save(c, 'disposition=NULL'); }
         if (e.Stage === 'message') c.state = 'message';
         if (e.Stage === 'full') save(c, "disposition='full'");
         if (e.Stage === 'closed') { c.state = 'closed'; save(c, "disposition='closed'"); }
         if (e.Stage === 'overflow') { c.state = 'overflow'; save(c, 'disposition=?', e.Reason === 'JOINEMPTY' ? 'no staff' : 'overflow'); if (e.Reason === 'JOINEMPTY') bus.emit('unreachable', t); }
-        if (e.Stage === 'requeue') { Object.assign(c, { state: 'waiting', user: null, answered: null }); save(c, 'requeues=requeues+1, answered_at=NULL, user_id=NULL, disposition=NULL'); }
+        if (e.Stage === 'requeue') { c.fromAi = !!c.ai || c.fromAi; endAi(c); Object.assign(c, { state: 'waiting', user: null, answered: null }); save(c, 'requeues=requeues+1, answered_at=NULL, user_id=NULL, disposition=NULL'); }
       }
       changed(t); return;
     }
