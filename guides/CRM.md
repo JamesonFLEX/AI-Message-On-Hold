@@ -1,4 +1,28 @@
-# CRM connection
+# Quickbase connection
+Needs the phone server running first (GO-LIVE.md). GitHub Pages only hosts the demo and cannot receive webhooks. Quickbase webhooks are reportedly not offered on the Essential plan.
+
+- [ ] In Quickbase, open the table that holds your restaurants: **Settings, Workflow & Permissions, Webhooks, New Webhook**.
+- [ ] **When:** record added, and record modified. Add a filter if the table also holds leads, for example Status is Customer.
+- [ ] **Endpoint URL:** `https://phones.yourdomain.com/api/crm/restaurants`
+- [ ] **HTTP method:** POST. **Message format:** JSON.
+- [ ] **Message header:** `Content-Type` = `application/json`, and `Authorization` = `Bearer ` followed by CRM_KEY from the server's `.env`.
+- [ ] **Message body:** paste this, then replace each `[Field Name]` with your own field. Keep the names on the left as they are.
+```
+{
+  "external_id": "[Record ID#]",
+  "name": "[Restaurant Name]",
+  "group_tag": "[Brand]",
+  "contact_name": "[Contact Name]",
+  "contact_phone": "[Phone]",
+  "contact_email": "[Email]",
+  "address": "[Address]"
+}
+```
+- [ ] Save, add a test record, and look for its tile in Central Command.
+
+Restaurants already in Quickbase: export that table to CSV, rename the columns to match the left side above, and use **Import a CSV list** once. Include `external_id` with the Record ID#, so later edits in Quickbase update the same tile instead of adding a second one.
+
+# Any other CRM
 When a restaurant is added to your CRM, send this and its tile appears in Central Command within a second.
 
 ```

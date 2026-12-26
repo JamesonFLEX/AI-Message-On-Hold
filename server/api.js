@@ -186,12 +186,12 @@ R('GET', '/api/admin/system', 'admin', () => ({ phoneServer: P.pbx.up, trunk: P.
 const sameSecret = (a, b) => a && b && crypto.timingSafeEqual(Buffer.from(A.sha(a)), Buffer.from(A.sha(b)));
 // Any CRM can post here when a restaurant is added or edited. Repeats with the same external_id update the same tile.
 R('POST', '/api/crm/restaurants', null, async c => {
-  need(!A.limited('crm:' + c.ip, 300, 6e4), 'Too many requests.', 429); need(sameSecret((c.req.headers.authorization || '').replace(/^Bearer /, ''), process.env.CRM_KEY), 'Invalid CRM key.', 401);
+  need(!A.limited('crm:' + c.ip, 300, 6e4), 'Too many requests.', 429); need(sameSecret((c.req.headers.authorization || '').replace(/^Bearer /, ''), process.env.CRM_KEY), 'Invalid CRM key.', 401); c.body = crmBody(c.rawText);
   const ext = str(String(c.body.external_id ?? ''), 100, 1), old = get('SELECT * FROM tenants WHERE external_id=?', ext);
   if (!old) { const id = tx(() => createTenant({ ...c.body, external_id: ext, did: undefined, price_cents: undefined, included_minutes: undefined, max_calls: undefined }, { ip: c.ip })); await Au.syncAudio(id); return { id, created: true }; }
   // The CRM owns contact details only. It can never change phone numbers, status, limits or price.
   patch(old.id, Object.fromEntries(Object.entries(c.body).filter(([, v]) => v !== '' && v != null)), { ...DETAILS, name: RULES.name, timezone: zone }); audit({ tenantId: old.id, ip: c.ip }, 'crm.update'); await P.applyConfig(); return { id: old.id, created: false };
-});
+}, { rawText: true });
 R('POST', '/api/stripe/webhook', null, c => { need(B.webhook(c.rawText, c.req.headers['stripe-signature']), 'Bad signature.', 400); return { ok: true }; }, { rawText: true });
 
 export async function handle(req, url, ip, readBody) {

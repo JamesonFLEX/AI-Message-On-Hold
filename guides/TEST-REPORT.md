@@ -38,8 +38,8 @@ December 25, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 ## Passed: encrypted carrier connection
 A second Asterisk played the carrier using the production TLS and SRTP settings. Certificate verified, audio arrived intact, health check worked, and an unencrypted call was refused.
 
-## Passed: security and logic (15 of 15)
-Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, CRM connection, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, billing math, payment webhook signatures, path tricks.
+## Passed: security and logic (16 of 16)
+Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, CRM connection including awkward Quickbase values, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, billing math, payment webhook signatures, path tricks.
 
 ## Failed
 None in the final run. Earlier failures and their fixes are in CHANGELOG.md.
@@ -53,6 +53,7 @@ None in the final run. Earlier failures and their fixes are in CHANGELOG.md.
 | Docker images, HTTPS certificate, firewall, setup script | The workspace cannot reach the Docker registry. Files were syntax-checked only | First run of deploy/setup.sh |
 | Backup and restore scripts | They depend on Docker | Run both once on the server |
 | TURN relay for restrictive networks | Needs a public server | Test from a guest or office network |
+| A real Quickbase webhook | Needs the live server. Tested with simulated Quickbase messages | CRM.md, last step |
 | ElevenLabs voice, Stripe checkout | No keys | Add keys, try one script and one test-mode payment |
 | Two-way AI assistant and its transfer to staff | Optional, off, no AI phone address | Test before offering it |
 | Real network loss, packet loss, week-long stability | Lab network is perfect | One-week pilot |
