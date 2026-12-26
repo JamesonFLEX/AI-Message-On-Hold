@@ -8,6 +8,14 @@ import * as P from './callstate.js';
 import * as Au from './audio.js';
 import * as B from './billing.js';
 import { pushReady } from './push.js';
+// Quickbase drops field values into a JSON template and does not document escaping. A name with a quote mark or an address
+// with a line break would make invalid JSON, so when normal parsing fails, read each known field by its position instead.
+const CRM_KEYS = ['external_id', 'name', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'notes'];
+export function crmBody(text) {
+  let b = null; try { b = JSON.parse(text); } catch { b = {}; const re = new RegExp(`"(${CRM_KEYS.join('|')})"\\s*:\\s*"([\\s\\S]*?)"\\s*(?=,\\s*"(?:${CRM_KEYS.join('|')})"\\s*:|,?\\s*}\\s*$)`, 'g'); for (const m of text.matchAll(re)) b[m[1]] = m[2]; }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
+  return Object.fromEntries(CRM_KEYS.filter(k => b[k] != null).map(k => [k, String(b[k]).replace(/\s+/g, ' ').trim()]));
+}
 const err = (status, msg) => Object.assign(Error(msg), { status });
 const need = (ok, msg = 'Please check that and try again.', s = 400) => { if (!ok) throw err(s, msg); };
 const str = (v, max = 200, min = 0) => { v = typeof v === 'string' ? v.trim() : ''; need(v.length >= min, 'A required field is empty.'); return v.slice(0, max); };

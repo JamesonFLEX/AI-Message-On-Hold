@@ -14,7 +14,7 @@ Cloud phone system for restaurants. Callers hear current specials instead of sil
 ## Start here
 | You want to | Read |
 |---|---|
-| Click through it now | Open `docs/` on GitHub Pages (demo, simulated calls) |
+| Click through it now | [Live demo](https://jamesonflex.github.io/AI-Message-On-Hold/) (simulated calls) |
 | Put it on a real phone number | [guides/GO-LIVE.md](guides/GO-LIVE.md) |
 | Know what it costs | [guides/COSTS.md](guides/COSTS.md) |
 | See what passed and what is untested | [guides/TEST-REPORT.md](guides/TEST-REPORT.md) |
