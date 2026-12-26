@@ -1,4 +1,4 @@
-# AI Message On Hold v0.1
+# AI Message On Hold v0.2
 Inbound-only pilot starter, not production-ready. No carrier account or server is provisioned. Simulation is local to one browser and does not represent shared live state.
 
 ## Preview
@@ -13,3 +13,9 @@ Run `python3 -m http.server 8000` from this directory and visit http://localhost
 
 ## Commercial architecture
 Separate tenant IDs, DIDs, queues and extensions; authenticated backend API with role-based access and tenant-scoped database; server-side Asterisk events for live metrics; carrier capacity limits and per-tenant rate limits; TLS/SRTP, secret rotation, audit logs, backups, monitoring and tested failover. Add payment subscriptions only after cost validation. AI opt-in requires a separate voice service, disclosure and applicable consent. Never record payment card data. Flat subscriptions should specify fair-use limits. Estimated pilot budget: VPS $5–20/month plus number and usage, not a verified quote. Production availability and compliance cost more.
+
+## V0.2 additions
+Approved plan: $49/location/month (display only, no billing); existing domain; temporary DID; mixed promotional audio. The audio directory includes original synthesized music and an espeak demo announcement, plus the actual 8 kHz mono PCM WAV mix. Preview in the browser. For custom audio run `python3 mix.py licensed-music.wav recorded-promotion.wav hold-loop.wav` (requires ffmpeg). Music must be longer than the announcement plus five seconds. Use only music licensed for telephone hold use. Copy only the mixed WAV to `/var/lib/asterisk/moh/restaurant-demo/`, merge musiconhold.conf and queues.conf, reload Asterisk music-on-hold and queues. Verify audio on actual queued calls. Browser script editing does not automatically render or deploy audio. Live hold button attempts SIP re-INVITE; interoperability and remote hold behavior are untested.
+
+## Pilot acceptance
+Use a subdomain of the existing domain, a temporary local DID and two unique agent credentials. Test three concurrent inbound calls, agent busy routing, queued audio, hold/resume, abandoned calls, browser reconnect and carrier fallback. Keep outbound disabled. Do not use for real restaurant traffic until these pass. $49 flat pricing needs a defined included-minute allowance or other sustainable fair-use policy before billing. No purchases or external deployment have been made.
