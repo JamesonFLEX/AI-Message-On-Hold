@@ -1,4 +1,4 @@
-import * as net from './net.js';
+import * as net from './net.js?v=c4906ac6';
 const $ = s => document.querySelector(s), app = $('#app');
 // Builds DOM nodes directly, so names, scripts and caller IDs are always text and never markup.
 function h(tag, props, ...kids) {
