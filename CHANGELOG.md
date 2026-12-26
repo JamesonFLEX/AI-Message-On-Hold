@@ -21,4 +21,4 @@
 **Kept from 0.2:** call simulation (now a separate demo), hold audio preview and download, `tools/mix.py`, $49 plan, dark interface with large controls.
 
 ## 0.2 and 0.1
-Prototypes. Preserved as git tags `v0.2` and `v0.1`.
+Prototypes. Preserved as the first two commits in this repository.

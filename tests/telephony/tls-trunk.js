@@ -14,6 +14,7 @@ try {
   await sleep(6000); rx(us, 'module load res_pjsip_logger.so'); rx(us, 'pjsip set logger on'); rx(us, 'core set verbose 3'); rx(them, 'module load res_clioriginate.so');
   rx(them, `channel originate PJSIP/+19165550100@carrier application Playback ${w}/tone`); await sleep(6500);
   const { tone, wav } = await import('./caller.js'), t = tone(wav(fs.readFileSync(w + '/heard.wav')), 700);
+  rx(us, 'pjsip qualify carrier'); await sleep(1500); // do not wait for the first scheduled ping
   const contacts = rx(us, 'pjsip show contacts'), transports = rx(us, 'pjsip show transports'); if (t < .9) throw Error('audio did not arrive, ' + t); if (!/transport-carrier\s+tls/.test(transports)) throw Error('not TLS'); if (!/Avail/.test(contacts)) throw Error('carrier health check failed: ' + contacts);
   // A plain-text media offer must be rejected.
   edit(them + '/etc/pjsip.conf', 'media_encryption = sdes', 'media_encryption = no'); rx(them, 'module reload res_pjsip.so'); fs.rmSync(w + '/heard.wav'); await sleep(1000); rx(them, `channel originate PJSIP/+19165550100@carrier application Playback ${w}/tone`); await sleep(3000); if (fs.existsSync(w + '/heard.wav')) throw Error('unencrypted call was accepted');
