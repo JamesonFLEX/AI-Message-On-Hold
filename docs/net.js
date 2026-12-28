@@ -1,5 +1,5 @@
 // DEMO ONLY. Replaces web/net.js with an in-browser simulation. No phone system, server or account is involved.
-import { parts, insights } from './insights.js?v=f14c0607';
+import { parts, insights } from './insights.js?v=4183142e';
 export const DEMO = true, deviceId = 'demo';
 const now = Date.now(), day = n => new Date(now + n * 864e5).toISOString().slice(0, 10), store = (() => { try { return sessionStorage; } catch { return {}; } })();
 const err = (m, status = 400) => Object.assign(Error(m), { status }), wait = ms => new Promise(r => setTimeout(r, ms)), copy = x => JSON.parse(JSON.stringify(x));

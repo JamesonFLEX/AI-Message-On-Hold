@@ -52,5 +52,5 @@ summary.orow{display:flex;align-items:center;gap:12px;min-width:0}summary.orow>.
 ul.bars{list-style:none;margin:0;padding:0;display:grid;gap:12px}.bar{height:10px;margin-top:5px;border-radius:5px;background:var(--p2);overflow:hidden}.bar i{display:block;height:100%;border-radius:5px;background:var(--go)}
 .columns{display:flex;gap:4px;align-items:flex-end}.columns>div{flex:1;min-width:0;display:grid;justify-items:center;gap:4px}.columns i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;background:var(--go)}
 @media(max-width:480px){summary.orow{gap:9px}summary.orow .pill{padding:4px 9px}.columns .small{font-size:13px}nav{gap:0;padding-inline:4px}nav button{font-size:13px}}
-summary.orow{color:var(--ink)}.stat{min-width:0}.stat b{overflow-wrap:anywhere}
-@media(max-width:480px){.ofilter{grid-template-columns:repeat(2,minmax(0,1fr))}.ofilter input,.ofilter select{padding-inline:9px}}
+summary.orow{color:var(--ink)}.stat{min-width:0}.stat b{white-space:nowrap}
+@media(max-width:480px){.stat{padding:12px 11px}.stat b{font-size:clamp(19px,5.9vw,24px)}.ofilter{grid-template-columns:repeat(2,minmax(0,1fr))}.ofilter input,.ofilter select{padding-inline:9px}}
