@@ -26,7 +26,7 @@ This creates every secret, locks the firewall, gets the HTTPS certificate, build
 
 ## 4. First restaurant
 - [ ] **Businesses**, **Add business**, then **Add store**. In the store, open **Contact and notes**, enter the Telnyx number as the number Susan answers, save, then **Turn on**.
-- [ ] Type the hold message on the store page and save. Set hours under Setup, Phone and hours.
+- [ ] Write the four scripts on the store page. Set **Hours and holidays**.
 - [ ] Setup, Staff: add two employees, send each their link.
 
 No tablet? Skip step 5 and follow [NO-HARDWARE.md](NO-HARDWARE.md).
@@ -42,6 +42,7 @@ No tablet? Skip step 5 and follow [NO-HARDWARE.md](NO-HARDWARE.md).
 - [ ] Turn one employee's Wi-Fi off mid-call, on both iPhone and Android. The caller should reach the other employee.
 - [ ] Lock the phone screen, then call. Note whether it rings. See the limits below.
 - [ ] Stop the server (`docker compose -f deploy/docker-compose.yml stop`) and call. The Telnyx fallback should ring.
+- [ ] From a regular store phone, press ** during a call. The customer should hear the on hold script. Press 1 to go back. Try it with the real phone, because some send key presses differently.
 - [ ] Set the restaurant to closed, then call. The closed message should play and the call should end.
 - [ ] Leave it running for a week with test calls before any real restaurant uses it.
 

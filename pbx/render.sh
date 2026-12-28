@@ -31,4 +31,4 @@ done
 [[ -e $MOH_DIR/default/hold.wav ]] || cp "$(dirname "$src")/default-hold.wav" "$MOH_DIR/default/hold.wav"
 chmod 640 "$out"/*.conf
 # Asterisk refuses to start if an #include is missing, so create empty files on first boot.
-for f in agents queues moh dids tenants; do [[ -e $PBX_GEN_DIR/$f.conf ]] || : > "$PBX_GEN_DIR/$f.conf"; done
+for f in agents queues moh dids tenants features; do [[ -e $PBX_GEN_DIR/$f.conf ]] || : > "$PBX_GEN_DIR/$f.conf"; done

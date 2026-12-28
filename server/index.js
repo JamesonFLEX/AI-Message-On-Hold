@@ -77,6 +77,6 @@ function retention() {
 }
 await installDefaults(); await installPrompts(); await syncAll(); await applyConfig(); ami.start(); retention();
 setInterval(syncAll, 60000); setInterval(retention, 6 * 36e5); setInterval(weekly, 36e5);
-server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.9.0 on ${cfg.bind}:${cfg.port}`));
+server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.10.0 on ${cfg.bind}:${cfg.port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { ami.stop(); server.close(); db.close(); process.exit(0); });
 process.on('unhandledRejection', e => console.error('unhandled', e));

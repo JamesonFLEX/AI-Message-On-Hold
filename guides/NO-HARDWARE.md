@@ -20,7 +20,7 @@ The restaurant keeps its number and its regular phone. Nothing is shipped or ins
 ## Set it up
 - [ ] **Businesses**, open the business, **Add store**: number customers call, phone the team answers.
 - [ ] Add the number Susan answers, then **Turn on phone line**.
-- [ ] Setup, Phone and hours, **How calls reach your team**, **Call it now to test**. The store's phone should ring.
+- [ ] Setup, Phone setup, **How calls reach your team**, **Call it now to test**. The store's phone should ring.
 - [ ] Turn on forwarding at the restaurant. The Settings page shows the steps with the right number filled in.
 
 | Forward | Turn on | Turn off |
@@ -32,6 +32,8 @@ The restaurant keeps its number and its regular phone. Nothing is shipped or ins
 These are common codes. Phone companies differ, so confirm with the restaurant's.
 
 > **Ask the phone company this one question:** "How many calls can be forwarded at the same time?" Some basic lines forward only one. If so, the second caller gets a busy signal before the call ever reaches us, and nothing here can fix that. Ask them to raise it to at least 5.
+
+**Hold:** staff press star twice (**) to put a customer on hold with your script, and 1 to go back. The phone's own hold button plays nothing from us.
 
 ## If nobody picks up
 - **Order readout:** three tries over about three to four minutes. Then the order is marked "Nobody confirmed" in red on the Orders page and devices with notifications get an alert.

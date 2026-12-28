@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-28T02:06:00.800Z",
-  "passed": 42,
+  "at": "2026-12-28T03:20:35.685Z",
+  "passed": 44,
   "failed": 0,
   "results": [
     {
@@ -11,17 +11,17 @@
     {
       "name": "Three simultaneous callers, one number: two go to separate devices, third waits on hold audio",
       "pass": true,
-      "note": "picked up within 1 ms of each other, hold audio match 95.5%"
+      "note": "picked up within 0 ms of each other, hold audio match 95.5%"
     },
     {
       "name": "Hold, resume and mute",
       "pass": true,
-      "note": "sound within 161 ms of answering, hold audio match 96.5%"
+      "note": "sound within 160 ms of answering, hold audio match 96.4%"
     },
     {
       "name": "Answer speed over 12 calls",
       "pass": true,
-      "note": "sound in 365 ms typical, 378 ms slowest"
+      "note": "sound in 290 ms typical, 364 ms slowest"
     },
     {
       "name": "Pass sends the call to the next employee",
@@ -36,7 +36,7 @@
     {
       "name": "Pressing a key skips the opening message",
       "pass": true,
-      "note": "rang 82 ms after the key"
+      "note": "rang 81 ms after the key"
     },
     {
       "name": "Paused employee is never rung",
@@ -86,7 +86,7 @@
     {
       "name": "Typing a new script: the next caller hears it on hold, the other store does not change",
       "pass": true,
-      "note": "new recording on the phones 1.0 sec after saving, draft voice"
+      "note": "new recording on the phones 0.9 sec after saving, draft voice"
     },
     {
       "name": "Owner in a real browser: add a business and stores, apply a script to all, a caller hears it, history shows it",
@@ -97,6 +97,11 @@
       "name": "Apply to all 100 stores of one business",
       "pass": true,
       "note": "all 100 on the phones in 1.0 sec, draft voice"
+    },
+    {
+      "name": "Closing time passes: the greeting switches to the after hours script by itself, then a holiday uses the holiday script",
+      "pass": true,
+      "note": "first caller after closing heard it 3 sec past the minute, nothing was pressed"
     },
     {
       "name": "Restaurants are isolated: calls, live state, API and SIP logins",
@@ -121,7 +126,7 @@
     {
       "name": "Employee phone dies mid-call: caller returns to the front and reaches someone else",
       "pass": true,
-      "note": "reached a coworker after 12.5 sec"
+      "note": "reached a coworker after 12.4 sec"
     },
     {
       "name": "Second device takes over the same employee",
@@ -136,12 +141,12 @@
     {
       "name": "Phone server crash: app reports it, devices reconnect, next call works",
       "pass": true,
-      "note": "phones back 2.1 sec after restart"
+      "note": "phones back 2.0 sec after restart"
     },
     {
       "name": "Susan answers first, knows the right restaurant, takes a full order to pay at pickup",
       "pass": true,
-      "note": "Susan connected in 81 ms, order on both screens"
+      "note": "Susan connected in 80 ms, order on both screens"
     },
     {
       "name": "Susan hands the caller to a team member to pay, with the order on their screen",
@@ -194,6 +199,11 @@
       "note": ""
     },
     {
+      "name": "No tablet: star star on the store phone plays the hold message to the customer, 1 brings them back",
+      "pass": true,
+      "note": ""
+    },
+    {
       "name": "No tablet: two callers, one store phone: second waits on specials, then gets through",
       "pass": true,
       "note": ""
@@ -206,12 +216,12 @@
     {
       "name": "Usage and billing math match the call log",
       "pass": true,
-      "note": "52 calls, 8 min"
+      "note": "56 calls, 8 min"
     },
     {
       "name": "Load: 150 callers on hold at once while a real conversation continues",
       "pass": true,
-      "note": "150/150 clean, Asterisk used 42% of one CPU core and 86 MB"
+      "note": "150/150 clean, Asterisk used 24% of one CPU core and 86 MB"
     }
   ]
 }

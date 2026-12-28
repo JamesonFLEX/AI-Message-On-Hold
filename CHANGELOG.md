@@ -1,4 +1,14 @@
 # Version history
+## 0.10.0 (December 27, 2026)
+**New:** every store has four scripts: greeting with specials, on hold, after hours, and holiday. Hours for each day of the week and a list of holiday dates. The phones switch between scripts by themselves, on the store's own clock. Hours and scripts can be saved for one store or all stores in the business. Susan opens with the store's greeting word for word.
+
+**New:** hold from a regular phone. Star twice (**) puts the customer on hold with the store's on hold script. 1 brings them back.
+
+**Changed:** a new store has no hours until someone enters them, and counts as open until then. Before, it was given 11 to 9 without asking. A store marked closed all week is now treated as closed.
+
+**Defects found by testing during 0.10:**
+- The end of the second star was taken as a key press and ended the hold at once.
+
 ## 0.9.0 (December 27, 2026)
 **New:** an Orders folder in every store. It opens on a calendar with the number of orders on each day. Tap a day to see its orders in the order they came in, each with the time it was placed, confirmed, ready and picked up. Days follow the store's own time zone. A new order shows a button above the calendar so it is never missed.
 

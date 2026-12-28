@@ -12,6 +12,7 @@ import * as K from './brain.js';
 import * as O from './orders.js';
 import { dialable, storeLabel, storeShort } from './numbers.js';
 import { testCall, fileFor } from './storephone.js';
+import { clock, hoursText } from './hours.js';
 import { siteUrl, pdfText, menuFromLines, clean, norm } from './site.js';
 P.extra.orders = K.openOrders; P.extra.drafts = ids => ids.map(i => get("SELECT * FROM orders WHERE uniqueid=?", i)).filter(Boolean).map(K.show);
 // Quickbase drops field values into a JSON template and does not document escaping. A name with a quote mark or an address
@@ -71,14 +72,25 @@ function patch(id, body, rules) {
   const keys = Object.keys(body).filter(k => k in rules); if (!keys.length) return;
   const vals = keys.map(k => rules[k](body[k])); run(`UPDATE tenants SET ${keys.map(k => k + '=?').join(',')} WHERE id=?`, ...vals, id); return keys;
 }
+const hoursOf = id => ({ hours: all('SELECT dow,open,close FROM hours WHERE tenant_id=? ORDER BY dow,open', id), closures: all('SELECT day,label FROM closures WHERE tenant_id=? ORDER BY day', id) }), clockOf = t => clock({ ...hoursOf(t.id), hours_ok: t.hours_ok, open_mode: t.open_mode, timezone: t.timezone });
+function setHours(id, b) {
+  if (Array.isArray(b.hours)) { need(b.hours.length <= 28); run('DELETE FROM hours WHERE tenant_id=?', id); for (const h of b.hours) { const ok = /^([01]\d|2[0-3]):[0-5]\d$/; need(ok.test(h.open) && ok.test(h.close), 'Use times like 11:00.'); run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', id, int(h.dow, 0, 6), h.open, h.close); } run('UPDATE tenants SET hours_ok=1 WHERE id=?', id); }
+  if (Array.isArray(b.closures)) { need(b.closures.length <= 60, 'Up to 60 holiday dates.'); run('DELETE FROM closures WHERE tenant_id=?', id); for (const h of b.closures) run('INSERT OR IGNORE INTO closures VALUES (?,?,?)', id, day(h.day) || need(false, 'Choose a date for each holiday.'), str(h.label, 60)); }
+}
+// Hours and holidays for one store, or for every store in the business.
+R('GET', '/api/hours', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId); return { ...hoursOf(t.id), set: !!t.hours_ok, timezone: t.timezone, clock: clockOf(t) }; }, T);
+R('PUT', '/api/hours', 'manager', async c => {
+  const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), every = !!c.body.all; need(Array.isArray(c.body.hours) && Array.isArray(c.body.closures)); if (every) need(c.user.role === 'admin' && t.business_id, 'Your role cannot change other stores.', 403);
+  const was = hoursOf(t.id), before = t.hours_ok ? hoursText(was.hours, was.closures) : '', l = every ? all('SELECT id FROM tenants WHERE business_id=?', t.business_id) : [t]; tx(() => { for (const s of l) setHours(s.id, c.body); const now = hoursOf(t.id); history(c, { ...(every ? { businessId: t.business_id } : { tenantId: t.id }), summary: `Set the hours and holidays${every ? ` at all ${l.length} stores` : ''}`, before, after: hoursText(now.hours, now.closures) }); });
+  audit(c, 'hours'); await P.applyConfig(); return { sent: l.length, clock: clockOf(get('SELECT * FROM tenants WHERE id=?', t.id)) };
+}, T);
 R('PATCH', '/api/settings', 'manager', async c => {
   if (c.body.ai_enabled) need(get("SELECT 1 FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved'", c.tenantId), 'Approve the menu first, so Susan has something true to say.');
   checkLine(get('SELECT * FROM tenants WHERE id=?', c.tenantId), c.body); if (c.body.staff_phone) run('UPDATE tenants SET loop_at=NULL WHERE id=?', c.tenantId);
   const keys = patch(c.tenantId, c.body, RULES) || [];
   if ('music_id' in c.body) { if (c.body.music_id) need(mine('audio_assets', c, c.body.music_id).kind === 'music'); run('UPDATE tenants SET music_id=? WHERE id=?', c.body.music_id || null, c.tenantId); }
   tx(() => {
-    if (Array.isArray(c.body.hours)) { need(c.body.hours.length <= 28); run('DELETE FROM hours WHERE tenant_id=?', c.tenantId); for (const h of c.body.hours) { const ok = /^([01]\d|2[0-3]):[0-5]\d$/; need(ok.test(h.open) && ok.test(h.close), 'Use times like 11:00.'); run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', c.tenantId, int(h.dow, 0, 6), h.open, h.close); } }
-    if (Array.isArray(c.body.closures)) { need(c.body.closures.length <= 60); run('DELETE FROM closures WHERE tenant_id=?', c.tenantId); for (const h of c.body.closures) run('INSERT OR IGNORE INTO closures VALUES (?,?,?)', c.tenantId, day(h.day) || need(false), str(h.label, 60)); }
+    if (Array.isArray(c.body.hours) || Array.isArray(c.body.closures)) setHours(c.tenantId, c.body);
   });
   audit(c, 'settings', Object.keys(c.body).join(', ')); await P.applyConfig(); await Au.syncAudio(c.tenantId); return { ok: true };
 }, T);
@@ -131,7 +143,7 @@ R('GET', '/api/billing', 'owner', c => { const t = get('SELECT * FROM tenants WH
 R('POST', '/api/billing/checkout', 'owner', async c => { need(B.stripeReady(), 'Card billing is not connected yet.', 409); return { url: await B.checkout(get('SELECT * FROM tenants WHERE id=?', c.tenantId)) }; }, T);
 
 // ---- Voiceovers for one restaurant
-const voiceMeta = q => { const kind = pick(q.kind || 'special', ['music', 'special', 'greeting', 'closed', 'overflow']); const s = day(q.starts_on), e = day(q.ends_on); need(!s || !e || s <= e, 'The end date is before the start date.'); return { kind, name: str(q.name, 80) || 'Untitled', play_on: pick(q.play_on || 'both', ['answer', 'hold', 'both']), starts_on: s, ends_on: e, price_cents: kind === 'special' && q.price ? K.parsePrices(q.price)[0].cents : 'price' in q ? null : q.price_cents ?? null }; };
+const voiceMeta = q => { const kind = pick(q.kind || 'special', ['music', 'special', 'greeting', 'closed', 'overflow', 'holiday']); const s = day(q.starts_on), e = day(q.ends_on); need(!s || !e || s <= e, 'The end date is before the start date.'); return { kind, name: str(q.name, 80) || 'Untitled', play_on: pick(q.play_on || 'both', ['answer', 'hold', 'both']), starts_on: s, ends_on: e, price_cents: ['special', 'greeting'].includes(kind) && q.price ? K.parsePrices(q.price)[0].cents : 'price' in q ? null : q.price_cents ?? null }; };
 function addAsset(tenantId, m, a, extra) {
   return Number(run('INSERT INTO audio_assets (tenant_id,kind,name,file,seconds,source,script,play_on,starts_on,ends_on,batch,rights_note,rights_user,created_at,price_cents) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', tenantId, m.kind, m.name, a.file, a.seconds, extra.source, extra.script || '', m.play_on, m.starts_on, m.ends_on, extra.batch || null, extra.rights, extra.user, Date.now(), m.price_cents).lastInsertRowid);
 }
@@ -142,7 +154,7 @@ async function makeAsset(c, meta, tenantForTts) {
   return [await Au.ingest(await Au.speak(text, tenantForTts), meta.kind), { source: Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice', script: text, rights: 'Generated in app from script', user: c.user.id }];
 }
 const metaOf = c => voiceMeta(c.raw ? Object.fromEntries(c.query) : c.body);
-R('GET', '/api/audio', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), today = Au.localDay(t.timezone); return { today, tenant: pubTenant(t), items: all('SELECT * FROM audio_assets WHERE tenant_id=? ORDER BY sort,id', c.tenantId).map(a => pubAsset(a, today)) }; }, T);
+R('GET', '/api/audio', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), today = Au.localDay(t.timezone); return { today, clock: clockOf(t), tenant: pubTenant(t), items: all('SELECT * FROM audio_assets WHERE tenant_id=? ORDER BY sort,id', c.tenantId).map(a => pubAsset(a, today)) }; }, T);
 R('POST', '/api/audio', 'manager', async c => { const m = metaOf(c), [a, x] = await makeAsset(c, m, c.tenantId), id = addAsset(c.tenantId, m, a, x); audit(c, 'voiceover.add', m.name); await Au.syncAudio(c.tenantId); return { id }; }, { tenant: true, upload: true });
 R('PATCH', '/api/audio/:id', 'manager', async c => {
   const a = mine('audio_assets', c, c.p.id), m = voiceMeta({ ...a, ...c.body, kind: a.kind });
@@ -152,14 +164,17 @@ R('PATCH', '/api/audio/:id', 'manager', async c => {
 // ---- Change the words, and the phones change. Used for one store, or for everything sent together from the hub.
 const dollars = t => [...String(t).matchAll(/\$\s?(\d[\d,]*)(\.\d\d)?(?!\d)/g)].map(m => Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')) * 100)), money = n => '$' + (n / 100).toFixed(2);
 const oldFiles = ids => all(`SELECT file FROM audio_versions WHERE asset_id IN (${ids.map(() => '?')})`, ...ids).map(v => v.file);
-const kindOf = { special: 'hold message', greeting: 'greeting', closed: 'closed message', overflow: 'busy message' };
+const kindOf = { special: 'hold message', greeting: 'greeting', closed: 'after hours message', holiday: 'holiday message', overflow: 'busy message' };
 const called = m => kindOf[m.kind] + (m.name.toLowerCase() === kindOf[m.kind] ? '' : ` "${m.name}"`);
 const keep = (x, c) => run('INSERT INTO audio_versions (asset_id,name,script,file,seconds,source,price_cents,rights_note,rights_user,replaced_at,replaced_by,change_id,live,play_on,starts_on,ends_on) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', x.id, x.name, x.script, x.file, x.seconds, x.source, x.price_cents, x.rights_note, x.rights_user, Date.now(), c.user.id, x.change_id, x.live, x.play_on, x.starts_on, x.ends_on);
 // The message at another store that this one replaces: sent together before, same name, or the only one it has.
 const twin = (storeId, a) => { const l = all('SELECT * FROM audio_assets WHERE tenant_id=? AND kind=? ORDER BY live DESC, sort, id', storeId, a.kind); return (a.batch && l.find(x => x.batch === a.batch)) || l.find(x => x.name.toLowerCase() === a.name.toLowerCase()) || (l.length === 1 ? l[0] : null); };
+// The four scripts every store has.
+const SECTION = { greeting: { kind: 'greeting', play_on: 'answer', name: 'Greeting' }, hold: { kind: 'special', play_on: 'hold', name: 'Hold message' }, closed: { kind: 'closed', play_on: 'answer', name: 'After hours message' }, holiday: { kind: 'holiday', play_on: 'answer', name: 'Holiday message' } };
 async function saveScript(c, t, a, { all: every }) {
+  const sec = SECTION[a ? 'hold' : pick(c.body.section || 'hold', Object.keys(SECTION))];
   const text = str(c.body.script, 1500, 3), said = dollars(text), before = a?.script || ''; need(a?.kind !== 'music', 'Music has no script.');
-  const b = { ...('name' in c.body ? { name: c.body.name } : {}), ...('price' in c.body ? { price: c.body.price } : {}) }, m = voiceMeta({ ...(a || { kind: 'special', name: 'Hold message' }), ...b, kind: a?.kind || 'special' });
+  const b = { ...('name' in c.body ? { name: c.body.name } : {}), ...('price' in c.body ? { price: c.body.price } : {}) }, m = voiceMeta({ ...(a || sec), ...b, kind: a?.kind || sec.kind });
   // A plain price change in the words also changes what Susan charges, so nobody has to fix it twice.
   const was = [...new Set(dollars(before))], now = [...new Set(said)];
   if (was.length === 1 && now.length === 1 && was[0] !== now[0]) { if (!('price' in b) && m.price_cents === was[0]) m.price_cents = now[0]; if (!('name' in b) && dollars(m.name).includes(was[0])) m.name = m.name.replace(/\$\s?\d[\d,]*(\.\d\d)?/g, x => dollars(x)[0] === was[0] ? money(now[0]) : x).slice(0, 80); }
@@ -190,7 +205,7 @@ R('POST', '/api/audio/:id/undo', 'manager', async c => {
 }, T);
 R('DELETE', '/api/audio/:id', 'manager', async c => { const a = mine('audio_assets', c, c.p.id), old = oldFiles([a.id]); run('DELETE FROM audio_assets WHERE id=?', a.id); run('UPDATE tenants SET music_id=NULL WHERE id=? AND music_id=?', c.tenantId, a.id); [a.file, ...old].forEach(Au.dropFile); audit(c, 'voiceover.delete', a.name); await Au.syncAudio(c.tenantId); return { ok: true }; }, T);
 R('GET', '/api/audio/:id/file', 'manager', c => ({ sendFile: Au.assetPath(mine('audio_assets', c, c.p.id).file) }), T);
-R('GET', '/api/onair/:which', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), w = pick(c.p.which, ['hold', 'answer', 'closed', 'overflow']); return { sendFile: w === 'hold' ? path.join(cfg.mohDir, `t${t.id}`, `hold-${t.audio_sig}.wav`) : path.join(cfg.promptDir, `t${t.id}`, w + '.wav') }; }, T);
+R('GET', '/api/onair/:which', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), w = pick(c.p.which, ['hold', 'answer', 'closed', 'holiday', 'overflow']); return { sendFile: w === 'hold' ? path.join(cfg.mohDir, `t${t.id}`, `hold-${t.audio_sig}.wav`) : path.join(cfg.promptDir, `t${t.id}`, w + '.wav') }; }, T);
 
 // ---- What Susan knows
 const fact = f => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, category: f.category, prices: K.showPrices(JSON.parse(f.prices)), source_url: f.source_url, origin: f.origin, status: f.status, gone: !!f.gone, next: f.next ? { ...JSON.parse(f.next), prices: K.showPrices(JSON.parse(JSON.parse(f.next).prices)) } : null });
@@ -233,7 +248,7 @@ const bizOf = c => { const b = get('SELECT * FROM businesses WHERE id=?', +c.p.i
 const byNumber = (a, b) => a.store_number.localeCompare(b.store_number, 'en', { numeric: true, sensitivity: 'base' });
 R('GET', '/api/admin/businesses', 'admin', () => all("SELECT b.*, COUNT(t.id) stores, COALESCE(SUM(t.status='setup'),0) setup FROM businesses b LEFT JOIN tenants t ON t.business_id=b.id GROUP BY b.id ORDER BY b.name COLLATE NOCASE"));
 R('POST', '/api/admin/businesses', 'admin', c => { need(c.body.website, 'A website is required. Susan learns the menu from it.'); const b = tx(() => addBusiness(c.body, c)); audit(c, 'business.add', b.name); return { id: b.id }; });
-R('GET', '/api/admin/businesses/:id', 'admin', c => { const b = bizOf(c); return { ...b, voices: Object.keys(cfg.eleven.voices), list: all('SELECT * FROM tenants WHERE business_id=?', b.id).sort(byNumber).map(t => ({ id: t.id, label: storeLabel(t), short: storeShort(t), address: t.address, status: t.status, did: t.did, script: get("SELECT script FROM audio_assets WHERE tenant_id=? AND kind='special' AND live=1 ORDER BY sort,id LIMIT 1", t.id)?.script || '', orders: K.openOrders(t.id).length })) }; });
+R('GET', '/api/admin/businesses/:id', 'admin', c => { const b = bizOf(c); return { ...b, voices: Object.keys(cfg.eleven.voices), list: all('SELECT * FROM tenants WHERE business_id=?', b.id).sort(byNumber).map(t => ({ id: t.id, label: storeLabel(t), short: storeShort(t), address: t.address, status: t.status, did: t.did, script: all("SELECT kind||script s FROM audio_assets WHERE tenant_id=? AND kind!='music' AND live=1 ORDER BY kind,sort,id", t.id).map(a => a.s).join('\n'), hours: !!t.hours_ok, orders: K.openOrders(t.id).length })) }; });
 R('PATCH', '/api/admin/businesses/:id', 'admin', async c => {
   const b = bizOf(c), v = Object.fromEntries(Object.keys(BIZ).filter(k => k in c.body).map(k => [k, BIZ[k](c.body[k])])); if (!Object.keys(v).length) return { ok: true }; need(!v.name || !get('SELECT 1 FROM businesses WHERE name=? AND id!=?', v.name, b.id), 'Another business already has that name.', 409);
   tx(() => { run(`UPDATE businesses SET ${Object.keys(v).map(k => k + '=?').join(',')} WHERE id=?`, ...Object.values(v), b.id); if (v.name) run('UPDATE tenants SET name=?, group_tag=? WHERE business_id=?', v.name, v.name.slice(0, 40), b.id); if ('website' in v) run('UPDATE tenants SET website=? WHERE business_id=? AND website=?', v.website, b.id, b.website); logChanges(c, { businessId: b.id }, changes(b, v)); });
@@ -261,7 +276,6 @@ function createTenant(b, src) {
   const id = Number(run('INSERT INTO tenants (business_id,name,status,overflow_action,external_id,created_at) VALUES (?,?,?,?,?,?)', biz.id, name, 'setup', 'message', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
   patch(id, Object.fromEntries(Object.entries(b).filter(([k, v]) => k in ADMIN && k !== 'status' && v !== '' && v != null)), ADMIN);
   if (b.staff_phone) { const t = get('SELECT * FROM tenants WHERE id=?', id); checkLine({ ...t, staff_mode: 'phone' }, { staff_phone: b.staff_phone, public_phone: b.public_phone || '' }); run("UPDATE tenants SET staff_mode='phone' WHERE id=?", id); }
-  for (let d = 0; d < 7; d++) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', id, d, '11:00', '21:00');
   audit({ ...src, tenantId: id }, 'restaurant.add', name); history(src, { tenantId: id, summary: 'Added this store' }); return id;
 }
 R('POST', '/api/admin/restaurants', 'admin', async c => { const id = tx(() => createTenant(c.body, c)); await Au.syncAudio(id); K.readSite(id).catch(() => {}); return { id }; });
@@ -274,7 +288,7 @@ R('PATCH', '/api/admin/restaurants/:id', 'admin', async c => {
   await Au.syncAudio(t.id); await P.applyConfig(); return { ok: true };
 });
 // Bring an old list over. Headings from most spreadsheets work, and running it twice updates instead of doubling.
-const HEAD = { name: 'business company customer restaurant restaurant_name business_name company_name brand', store_number: 'store store_no store_num store_name location unit location_number', website: 'site url web_site domain', address: 'store_address street_address location_address', contact_name: 'contact manager owner', contact_phone: 'phone phone_number', contact_email: 'email email_address', public_phone: 'store_phone customer_number', staff_phone: 'team_phone', did: 'susan_number ai_number', notes: 'note comments', script: 'message hold_message on_hold_message message_script current_script' };
+const HEAD = { name: 'business company customer restaurant restaurant_name business_name company_name brand', store_number: 'store store_no store_num store_name location unit location_number', website: 'site url web_site domain', address: 'store_address street_address location_address', contact_name: 'contact manager owner', contact_phone: 'phone phone_number', contact_email: 'email email_address', public_phone: 'store_phone customer_number', staff_phone: 'team_phone', did: 'susan_number ai_number', notes: 'note comments', script: 'message hold_message on_hold_message message_script current_script on_hold hold', greeting: 'greeting_script greeting_message greeting_with_specials specials', closed: 'after_hours after_hours_message after_hours_script closed_message', holiday: 'holiday_message holiday_script' };
 const tidy = r => { const o = {}; for (const [k, v] of Object.entries(r)) { const x = k.toLowerCase().replace(/#/g, ' no ').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), f = x in HEAD ? x : Object.keys(HEAD).find(h => HEAD[h].split(' ').includes(x)); if (f && v != null && String(v).trim()) o[f] ??= String(v).trim(); } return o; };
 R('POST', '/api/admin/import', 'admin', async c => {
   need(Array.isArray(c.body.rows) && c.body.rows.length <= 100, 'Send up to 100 rows at a time.'); const done = [], sync = new Set(), voices = new Map();
@@ -282,7 +296,7 @@ R('POST', '/api/admin/import', 'admin', async c => {
     need(r.name, 'No business name in this row.'); const biz = get('SELECT * FROM businesses WHERE name=?', r.name.slice(0, 80)), num = DETAILS.store_number(r.store_number), old = biz && get('SELECT * FROM tenants WHERE business_id=? AND store_number=? COLLATE NOCASE', biz.id, num); let id = old?.id;
     if (old) { const v = Object.fromEntries(['address', 'contact_name', 'contact_phone', 'contact_email', 'public_phone', 'staff_phone', 'notes'].filter(k => r[k]).map(k => [k, r[k]])); checkLine(old, v); patch(id, v, DETAILS); logChanges(c, { tenantId: id }, changes(old, get('SELECT * FROM tenants WHERE id=?', id))); }
     else id = tx(() => createTenant({ ...r, store_number: num }, c));
-    if (r.script && !get("SELECT 1 FROM audio_assets WHERE tenant_id=? AND kind='special'", id)) { const text = str(r.script, 1500, 3), key = (biz?.id || get('SELECT business_id b FROM tenants WHERE id=?', id).b) + text; if (!voices.has(key)) voices.set(key, get("SELECT a.file,a.seconds FROM audio_assets a JOIN tenants t ON t.id=a.tenant_id WHERE t.business_id=(SELECT business_id FROM tenants WHERE id=?) AND a.script=? AND a.source LIKE '%voice' LIMIT 1", id, text) || await Au.ingest(await Au.speak(text, id), 'special')); addAsset(id, voiceMeta({ kind: 'special', name: 'Hold message' }), voices.get(key), { source: Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice', script: text, rights: 'Generated in app from script', user: c.user.id }); history(c, { tenantId: id, summary: 'Added the hold message from an imported list', after: text }); }
+    for (const [f, x] of Object.entries({ greeting: SECTION.greeting, script: SECTION.hold, closed: SECTION.closed, holiday: SECTION.holiday })) if (r[f] && !get('SELECT 1 FROM audio_assets WHERE tenant_id=? AND kind=?', id, x.kind)) { const text = str(r[f], 1500, 3), key = (biz?.id || get('SELECT business_id b FROM tenants WHERE id=?', id).b) + text; if (!voices.has(key)) voices.set(key, get("SELECT a.file,a.seconds FROM audio_assets a JOIN tenants t ON t.id=a.tenant_id WHERE t.business_id=(SELECT business_id FROM tenants WHERE id=?) AND a.script=? AND a.source LIKE '%voice' LIMIT 1", id, text) || await Au.ingest(await Au.speak(text, id), x.kind)); addAsset(id, voiceMeta(x), voices.get(key), { source: Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice', script: text, rights: 'Generated in app from script', user: c.user.id }); history(c, { tenantId: id, summary: `Added the ${kindOf[x.kind]} from an imported list`, after: text }); }
     sync.add(id); done.push({ id, updated: !!old });
   } catch (e) { done.push({ name: [r.name, r.store_number].filter(Boolean).join(' ') || 'Row', error: e.status ? e.message : 'Could not be added.' }); } }
   await Au.syncMany([...sync]); await P.applyConfig(); return done;

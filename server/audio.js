@@ -53,6 +53,8 @@ export async function readout(text, out) {
   try { await ff(['-i', tmp, '-af', PHONE, '-ar', '8000', '-ac', '1', '-c:a', 'pcm_s16le', '-f', 'wav', out + '.new']); await fsp.rename(out + '.new', out); } finally { fs.rmSync(tmp, { force: true }); }
 }
 const PHONE = 'highpass=f=180,lowpass=f=3400,alimiter=limit=0.8:level=false,aresample=8000';
+// Turns one short reminder into ten minutes of it, said every 20 seconds.
+export async function remind(f) { await ff(['-i', f, '-af', 'apad,atrim=0:20,aloop=loop=29:size=160000', '-ar', '8000', '-ac', '1', '-c:a', 'pcm_s16le', '-f', 'wav', f + '.new']); await fsp.rename(f + '.new', f); }
 // Music bed that loops under the messages and dips smoothly while each one plays.
 export async function mix({ music, voices, before, between, after, musicVol, voiceVol, duck }, out) {
   let t = before; const spots = voices.map(v => { const a = t; t += v.seconds + between; return [a, a + v.seconds]; });
@@ -68,7 +70,7 @@ export async function mix({ music, voices, before, between, after, musicVol, voi
   await ff([...args, '-filter_complex', f.join(';'), '-map', '[o]', '-t', String(total), '-ar', '8000', '-ac', '1', '-c:a', 'pcm_s16le', out]);
   return total;
 }
-const DEFAULTS = { greeting: 'default-greeting.wav', closed: 'default-closed.wav', overflow: 'default-overflow.wav', music: 'default-music.wav' };
+const DEFAULTS = { greeting: 'default-greeting.wav', closed: 'default-closed.wav', overflow: 'default-overflow.wav', holiday: 'default-closed.wav', music: 'default-music.wav' };
 const def = async k => ({ file: DEFAULTS[k], seconds: (await seconds(assetPath(DEFAULTS[k]))).s });
 export async function installDefaults() {
   const src = path.join(cfg.root, 'server', 'defaults');
@@ -79,7 +81,7 @@ export const localDay = tz => new Intl.DateTimeFormat('en-CA', { timeZone: tz })
 export function liveAudio(t, day = localDay(t.timezone)) {
   const rows = all('SELECT * FROM audio_assets WHERE tenant_id=? AND live=1 AND (starts_on IS NULL OR starts_on<=?) AND (ends_on IS NULL OR ends_on>=?) ORDER BY sort, id', t.id, day, day);
   const last = k => rows.filter(r => r.kind === k).at(-1), specials = rows.filter(r => r.kind === 'special');
-  return { greeting: last('greeting'), closed: last('closed'), overflow: last('overflow'), music: rows.find(r => r.kind === 'music' && r.id === t.music_id) || last('music'),
+  return { greeting: last('greeting'), closed: last('closed'), holiday: last('holiday') || last('closed'), overflow: last('overflow'), music: rows.find(r => r.kind === 'music' && r.id === t.music_id) || last('music'),
     answer: specials.filter(s => s.play_on !== 'hold'), hold: specials.filter(s => s.play_on !== 'answer') };
 }
 const locks = new Map();
@@ -97,7 +99,7 @@ export async function syncMany(ids) {
 async function doSync(id, force, reload = true) {
   const t = get("SELECT * FROM tenants WHERE id=? AND status!='suspended'", id); if (!t) return false;
   const a = liveAudio(t), key = x => x ? x.file : 'default';
-  const sig = crypto.createHash('sha256').update(JSON.stringify([2, ...['greeting', 'closed', 'overflow', 'music'].map(k => key(a[k])), a.answer.map(key), a.hold.map(key), t.answer_mode, t.gap_before, t.gap_between, t.gap_after, t.music_vol, t.voice_vol, t.duck])).digest('hex').slice(0, 16);
+  const sig = crypto.createHash('sha256').update(JSON.stringify([3, ...['greeting', 'closed', 'holiday', 'overflow', 'music'].map(k => key(a[k])), a.answer.map(key), a.hold.map(key), t.answer_mode, t.gap_before, t.gap_between, t.gap_after, t.music_vol, t.voice_vol, t.duck])).digest('hex').slice(0, 16);
   const md = path.join(cfg.mohDir, `t${id}`), pd = path.join(cfg.promptDir, `t${id}`), loop = path.join(md, `hold-${sig}.wav`);
   if (!force && t.audio_sig === sig && fs.existsSync(loop) && fs.existsSync(path.join(pd, 'answer.wav'))) return false;
   await fsp.mkdir(md, { recursive: true }); await fsp.mkdir(pd, { recursive: true });
@@ -105,17 +107,17 @@ async function doSync(id, force, reload = true) {
     const peer = !force && get("SELECT id,audio_seconds s FROM tenants WHERE audio_sig=? AND id!=? AND status!='suspended' LIMIT 1", sig, id);
     let secs = 0; if (peer) try {
       const pm = path.join(cfg.mohDir, `t${peer.id}`, `hold-${sig}.wav`), pp = path.join(cfg.promptDir, `t${peer.id}`), tmp = '.' + sig;
-      await fsp.copyFile(pm, loop + '.new'); for (const k of ['answer', 'closed', 'overflow']) await fsp.copyFile(path.join(pp, k + '.wav'), path.join(pd, k + tmp));
-      if (get('SELECT audio_sig s FROM tenants WHERE id=?', peer.id)?.s === sig) { for (const k of ['answer', 'closed', 'overflow']) await fsp.rename(path.join(pd, k + tmp), path.join(pd, k + '.wav')); await fsp.rename(loop + '.new', loop); secs = peer.s; }
-      else { await fsp.rm(loop + '.new', { force: true }); for (const k of ['answer', 'closed', 'overflow']) await fsp.rm(path.join(pd, k + tmp), { force: true }); }
+      await fsp.copyFile(pm, loop + '.new'); for (const k of ['answer', 'closed', 'holiday', 'overflow']) await fsp.copyFile(path.join(pp, k + '.wav'), path.join(pd, k + tmp));
+      if (get('SELECT audio_sig s FROM tenants WHERE id=?', peer.id)?.s === sig) { for (const k of ['answer', 'closed', 'holiday', 'overflow']) await fsp.rename(path.join(pd, k + tmp), path.join(pd, k + '.wav')); await fsp.rename(loop + '.new', loop); secs = peer.s; }
+      else { await fsp.rm(loop + '.new', { force: true }); for (const k of ['answer', 'closed', 'holiday', 'overflow']) await fsp.rm(path.join(pd, k + tmp), { force: true }); }
     } catch { secs = 0; }
     if (!secs) {
     const mixOpts = { musicVol: t.music_vol, voiceVol: t.voice_vol, duck: t.duck }, music = a.music || await def('music');
     const tmp = path.join(cfg.assetDir, `sync-${id}-`); secs = await mix({ music, voices: a.hold, before: t.gap_before, between: t.gap_between, after: t.gap_after, ...mixOpts }, tmp + 'hold.wav');
     await mix({ music: null, voices: [a.greeting || await def('greeting'), ...a.answer], before: 0.1, between: 0.6, after: 0.3, ...mixOpts }, tmp + 'answer.wav');
-    for (const k of ['closed', 'overflow']) await mix({ music: null, voices: [a[k] || await def(k)], before: 0.1, between: 0, after: 0.2, ...mixOpts }, tmp + k + '.wav');
+    for (const k of ['closed', 'holiday', 'overflow']) await mix({ music: null, voices: [a[k] || await def(k)], before: 0.1, between: 0, after: 0.2, ...mixOpts }, tmp + k + '.wav');
     const put = async (from, to) => { await fsp.copyFile(from, to + '.new'); await fsp.rename(to + '.new', to); await fsp.rm(from); };
-    for (const k of ['answer', 'closed', 'overflow']) await put(tmp + k + '.wav', path.join(pd, k + '.wav'));
+    for (const k of ['answer', 'closed', 'holiday', 'overflow']) await put(tmp + k + '.wav', path.join(pd, k + '.wav'));
     await put(tmp + 'hold.wav', loop);
     }
     // Callers already listening keep their open file; new callers get the new one.

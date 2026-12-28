@@ -7,7 +7,7 @@ import { cfg } from './config.js';
 import { all, get, run, audit } from './db.js';
 import { ami, bus } from './callstate.js';
 import { dialable } from './numbers.js';
-import { readout } from './audio.js';
+import { readout, remind } from './audio.js';
 const dir = path.join(cfg.promptDir, 'orders'), E = process.env, WAIT = (E.ORDER_CALL_WAITS || '2,45,90').split(',').map(n => +n * 1000), DAILY = +(E.STORE_CALLS_PER_DAY || 400);
 fs.mkdirSync(dir, { recursive: true });
 export const fileFor = uniqueid => path.join(dir, 'o-' + String(uniqueid).replace(/[^\d.]/g, ''));
@@ -16,8 +16,8 @@ export function script(o) {
   const items = JSON.parse(o.lines).map(l => `${l.quantity} ${l.size ? l.size + ' ' : ''}${l.name}${l.notes ? ', ' + l.notes : ''}`).join('. ');
   return `Order ${o.number}, for ${o.customer || 'a customer'}. ${items}. ${o.notes ? o.notes + '. ' : ''}Total ${spoken(o.subtotal_cents)} before tax. ${o.pay === 'transfer' ? 'Paying now.' : 'Paying at pickup.'}`;
 }
-const PROMPTS = { 'customer-call': 'Customer call.', 'press-take': 'Press 1 to take the call.', 'press-order': 'Press 1 to confirm this order. Press 2 to hear it again.', 'order-intro': 'Hello. This is your phone assistant with a new pickup order.', 'order-thanks': 'Thank you. Goodbye.', 'test-call': 'This is a test of your order line. If you can hear this, new orders will be read to you on this phone.' };
-export async function installPrompts() { for (const [k, t] of Object.entries(PROMPTS)) { const f = path.join(cfg.promptDir, k + '.wav'); if (!fs.existsSync(f)) await readout(t, f); } }
+const PROMPTS = { 'customer-call': 'Customer call.', 'press-take': 'Press 1 to take the call.', 'customer-held': 'The customer is on hold. Press 1 to go back to them.', 'press-order': 'Press 1 to confirm this order. Press 2 to hear it again.', 'order-intro': 'Hello. This is your phone assistant with a new pickup order.', 'order-thanks': 'Thank you. Goodbye.', 'test-call': 'This is a test of your order line. If you can hear this, new orders will be read to you on this phone.' };
+export async function installPrompts() { for (const [k, t] of Object.entries(PROMPTS)) { const f = path.join(cfg.promptDir, k + '.wav'); if (!fs.existsSync(f)) { await readout(t, f); if (k === 'customer-held') await remind(f); } } }
 const made = new Map();
 const makeFile = o => { const f = fileFor(o.uniqueid) + '.wav'; let p = made.get(o.id); if (!p) { p = fs.existsSync(f) ? Promise.resolve() : readout(script(o), f); made.set(o.id, p); p.catch(() => made.delete(o.id)); setTimeout(() => made.delete(o.id), 36e5).unref(); } return p; };
 const tenant = id => get("SELECT * FROM tenants WHERE id=? AND status='active'", id), usable = t => t && t.staff_mode !== 'app' && t.order_call && dialable(t.staff_phone) && t.did;

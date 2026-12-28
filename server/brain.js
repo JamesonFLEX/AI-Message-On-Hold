@@ -35,11 +35,11 @@ export const parsePrices = s => String(s || '').split(',').map(x => x.trim()).fi
 export const showPrices = p => p.map(x => (x.label ? x.label + ' ' : '') + money(x.cents)).join(', ');
 export function approve(tenantId, ids) {
   tx(() => { for (const id of ids) { const f = get('SELECT * FROM facts WHERE id=? AND tenant_id=?', id, tenantId); if (!f) continue; if (f.gone) { run('DELETE FROM facts WHERE id=?', f.id); continue; } const n = f.next ? JSON.parse(f.next) : f; run("UPDATE facts SET title=?,body=?,category=?,prices=?,next=NULL,status='approved',updated_at=? WHERE id=?", n.title, n.body, n.category, n.prices, Date.now(), f.id);
-    if (f.kind === 'hours') { run('DELETE FROM hours WHERE tenant_id=?', tenantId); for (const h of JSON.parse(n.body)) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', tenantId, h.dow, h.open, h.close); } } });
+    if (f.kind === 'hours') { run('DELETE FROM hours WHERE tenant_id=?', tenantId); for (const h of JSON.parse(n.body)) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', tenantId, h.dow, h.open, h.close);  run('UPDATE tenants SET hours_ok=1 WHERE id=?', tenantId); } } });
 }
 const T12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'a.m.' : 'p.m.'}`; }, DN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const menuOf = id => all("SELECT * FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved' ORDER BY category,id", id).map(f => ({ id: 'm' + f.id, title: f.title, body: f.body, category: f.category, prices: JSON.parse(f.prices) }));
-const dealsOf = t => { const l = liveAudio(t); return [...new Map([...l.answer, ...l.hold].map(a => [a.id, a])).values()].map(a => ({ id: 's' + a.id, title: a.name, body: a.script, category: 'Current specials', prices: a.price_cents != null ? [{ label: '', cents: a.price_cents }] : [], special: true })); };
+const dealsOf = t => { const l = liveAudio(t); return [...new Map([...(l.greeting ? [l.greeting] : []), ...l.answer, ...l.hold].map(a => [a.id, a])).values()].map(a => ({ id: 's' + a.id, title: a.name, body: a.script, category: 'Current specials', prices: a.price_cents != null ? [{ label: '', cents: a.price_cents }] : [], special: true })); };
 export function knowledge(t) {
   const o = [`Restaurant: ${t.name}`], c = all("SELECT * FROM facts WHERE tenant_id=? AND status='approved' AND kind IN ('contact','faq','note') ORDER BY kind,id", t.id); for (const f of c.filter(f => f.kind === 'contact')) o.push(`${f.title}: ${f.body}`);
   const hs = all('SELECT * FROM hours WHERE tenant_id=? ORDER BY dow,open', t.id); if (hs.length) o.push('Hours: ' + DN.map((d, i) => { const x = hs.filter(h => h.dow === i); return `${d} ${x.length ? x.map(h => h.open === h.close ? 'open 24 hours' : `${T12(h.open)} to ${T12(h.close)}`).join(' and ') : 'closed'}`; }).join('; '));
@@ -48,7 +48,10 @@ export function knowledge(t) {
   const d = dealsOf(t); if (d.length) o.push('\nCurrent specials:', ...d.map(row)); let cat = null; const m = menuOf(t.id); if (m.length) { o.push('\nMenu:'); for (const i of m) { if (i.category !== cat) { cat = i.category; if (cat) o.push(`[${cat}]`); } o.push(row(i)); } }
   const q = [...c.filter(f => f.kind !== 'contact').map(f => [f.title, f.body]), ...all('SELECT question,answer FROM faqs WHERE tenant_id=?', t.id).map(f => [f.question, f.answer])]; if (q.length) o.push('\nQuestions and answers:', ...q.map(([a, b]) => `- ${a} ${b}`)); return o.join('\n').slice(0, 40000);
 }
-export function greeting(t) { const d = dealsOf(t)[0], s = d && d.body && d.body.length < 160 ? ' ' + d.body.replace(/^(thank you|thanks) for calling[^.!]*[.!]\s*/i, '') : ''; return `Thanks for calling ${t.name}! This is Susan, the virtual assistant. This call may be transcribed.${s} What can I get for you?`; }
+export function greeting(t) {
+  // The store's own greeting is said word for word. The line about the assistant and the transcript always follows it.
+  const g = liveAudio(t).greeting?.script?.trim(); if (g) return `${g}${/[.!?]$/.test(g) ? '' : '.'} This is Susan, the virtual assistant. This call may be transcribed. What can I get for you?`;
+  const d = dealsOf(t)[0], s = d && d.body && d.body.length < 160 ? ' ' + d.body.replace(/^(thank you|thanks) for calling[^.!]*[.!]\s*/i, '') : ''; return `Thanks for calling ${t.name}! This is Susan, the virtual assistant. This call may be transcribed.${s} What can I get for you?`; }
 // ---- Called by the voice provider when Susan picks up. The call ID proves which restaurant this is.
 export function start(callId) {
   const m = /^t(\d+)-([\d.]+)$/.exec(String(callId || '')), c = m && liveCall(m[2]); if (!c || c.tenant !== +m[1]) return null; const t = get("SELECT * FROM tenants WHERE id=? AND status='active'", c.tenant); if (!t) return null;
