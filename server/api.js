@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { cfg } from './config.js';
-import { all, get, run, tx, audit } from './db.js';
+import { all, get, run, tx, audit, history } from './db.js';
 import * as A from './auth.js';
 import * as P from './callstate.js';
 import * as Au from './audio.js';
@@ -10,18 +10,12 @@ import * as B from './billing.js';
 import { pushReady } from './push.js';
 import * as K from './brain.js';
 import * as O from './orders.js';
-import { dialable, storeLabel } from './numbers.js';
-import { testCall } from './storephone.js';
+import { dialable, storeLabel, storeShort } from './numbers.js';
+import { testCall, fileFor } from './storephone.js';
 import { siteUrl, pdfText, menuFromLines, clean, norm } from './site.js';
 P.extra.orders = K.openOrders; P.extra.drafts = ids => ids.map(i => get("SELECT * FROM orders WHERE uniqueid=?", i)).filter(Boolean).map(K.show);
 // Quickbase drops field values into a JSON template and does not document escaping. A name with a quote mark or an address
 // with a line break would make invalid JSON, so when normal parsing fails, read each known field by its position instead.
-const CRM_KEYS = ['external_id', 'name', 'store_number', 'website', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'public_phone', 'staff_phone', 'notes'];
-export function crmBody(text) {
-  let b = null; try { b = JSON.parse(text); } catch { b = {}; const re = new RegExp(`"(${CRM_KEYS.join('|')})"\\s*:\\s*"([\\s\\S]*?)"\\s*(?=,\\s*"(?:${CRM_KEYS.join('|')})"\\s*:|,?\\s*}\\s*$)`, 'g'); for (const m of text.matchAll(re)) b[m[1]] = m[2]; }
-  if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
-  return Object.fromEntries(CRM_KEYS.filter(k => b[k] != null).map(k => [k, String(b[k]).replace(/\s+/g, ' ').trim()]));
-}
 const err = (status, msg) => Object.assign(Error(msg), { status });
 const need = (ok, msg = 'Please check that and try again.', s = 400) => { if (!ok) throw err(s, msg); };
 const str = (v, max = 200, min = 0) => { v = typeof v === 'string' ? v.trim() : ''; need(v.length >= min, 'A required field is empty.'); return v.slice(0, max); };
@@ -38,7 +32,7 @@ const R = (method, url, role, fn, o = {}) => routes.push({ method, re: new RegEx
 const T = { tenant: true };
 const mine = (table, c, id) => { const r = get(`SELECT * FROM ${table} WHERE id=? AND tenant_id=?`, +id, c.tenantId); need(r, 'Not found.', 404); return r; };
 const pubUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, ready: !!u.pass_hash, available: !!u.available });
-const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, price: a.price_cents == null ? '' : (a.price_cents / 100).toFixed(2), batch: a.batch, can_undo: !!get('SELECT 1 FROM audio_versions WHERE asset_id=?', a.id), changed_at: get('SELECT MAX(replaced_at) t FROM audio_versions WHERE asset_id=?', a.id).t, rights_note: a.rights_note, created_at: a.created_at,
+const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, price: a.price_cents == null ? '' : (a.price_cents / 100).toFixed(2), batch: a.batch, can_undo: !!get('SELECT 1 FROM audio_versions WHERE asset_id=?', a.id), changed_at: get('SELECT MAX(replaced_at) t FROM audio_versions WHERE asset_id=?', a.id).t, shared: a.change_id ? get('SELECT COUNT(*) n FROM audio_assets WHERE change_id=?', a.change_id).n : 1, rights_note: a.rights_note, created_at: a.created_at,
   state: !a.live ? 'off' : a.starts_on && a.starts_on > today ? 'scheduled' : a.ends_on && a.ends_on < today ? 'ended' : 'live' });
 
 // ---- Sign-in
@@ -65,13 +59,13 @@ R('POST', '/api/push', 'employee', c => { const s = c.body.sub; need(s?.endpoint
 
 // ---- Restaurant
 const SETTINGS = ['id', 'name', 'store_number', 'did', 'timezone', 'status', 'max_calls', 'strategy', 'ring_timeout', 'wrapup', 'max_wait', 'open_mode', 'no_staff', 'overflow_action', 'closed_action', 'ai_enabled', 'answer_mode', 'music_id', 'gap_before', 'gap_between', 'gap_after', 'music_vol', 'voice_vol', 'duck', 'audio_at', 'audio_seconds', 'audio_error', 'group_tag', 'website', 'ai_first', 'ai_orders', 'ai_minutes_cap', 'prep_minutes', 'staff_mode', 'staff_phone', 'public_phone', 'forward_mode', 'order_call', 'loop_at', 'site_read_at', 'site_note', 'price_cents', 'included_minutes', 'billing_status'];
-const pubTenant = t => t && ({ ...Object.fromEntries(SETTINGS.map(k => [k, t[k]])), label: storeLabel(t) });
+const pubTenant = t => t && ({ ...Object.fromEntries(SETTINGS.map(k => [k, t[k]])), label: storeLabel(t), short: storeShort(t), business_id: t.business_id });
 R('GET', '/api/settings', 'manager', c => ({ tenant: pubTenant(get('SELECT * FROM tenants WHERE id=?', c.tenantId)), hours: all('SELECT dow,open,close FROM hours WHERE tenant_id=? ORDER BY dow,open', c.tenantId), closures: all('SELECT day,label FROM closures WHERE tenant_id=? ORDER BY day', c.tenantId), faqs: all('SELECT id,question,answer FROM faqs WHERE tenant_id=?', c.tenantId) }), T);
 const usPhone = v => { const d = did(v) || ''; need(!d || dialable(d), 'Use a regular US phone number.'); return d; };
 const LINE = { staff_mode: v => pick(v, ['app', 'phone', 'both']), staff_phone: usPhone, public_phone: usPhone, forward_mode: v => pick(v, ['all', 'missed', 'moved']), order_call: v => v ? 1 : 0 };
 // Stops the one setup mistake that would send a transferred caller around in circles.
 function checkLine(t, b) { const n = { ...t, ...Object.fromEntries(Object.keys(LINE).filter(k => k in b).map(k => [k, LINE[k](b[k])])) }, d = 'did' in b ? did(b.did) : t.did; if (!Object.keys(LINE).some(k => k in b) && !('did' in b)) return; need(n.staff_mode === 'app' || n.staff_phone, 'Add the phone number your team answers.'); need(!n.staff_phone || n.staff_phone !== d, 'That is the number Susan answers. Use a phone your team picks up.'); need(!(n.forward_mode === 'all' && n.staff_mode !== 'app' && n.staff_phone && n.staff_phone === n.public_phone), 'Every call to that number is forwarded to Susan, so she cannot ring your team there. Use a second line or a cell phone.'); }
-const RULES = { ...LINE, name: v => str(v, 80, 1), timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'ai']), closed_action: v => pick(v, ['message', 'ai']), ai_enabled: v => v ? 1 : 0, ai_first: v => v ? 1 : 0, ai_orders: v => v ? 1 : 0, prep_minutes: v => int(v, 5, 180), website: v => siteUrl(v), answer_mode: v => pick(v, ['message_first', 'busy_only']),
+const RULES = { ...LINE, timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'ai']), closed_action: v => pick(v, ['message', 'ai']), ai_enabled: v => v ? 1 : 0, ai_first: v => v ? 1 : 0, ai_orders: v => v ? 1 : 0, prep_minutes: v => int(v, 5, 180), website: v => siteUrl(v), answer_mode: v => pick(v, ['message_first', 'busy_only']),
   gap_before: v => num(v, 0, 60), gap_between: v => num(v, 0, 120), gap_after: v => num(v, 0, 60), music_vol: v => num(v, 0, 1.5), voice_vol: v => num(v, 0.2, 2), duck: v => num(v, 0, 1) };
 function patch(id, body, rules) {
   const keys = Object.keys(body).filter(k => k in rules); if (!keys.length) return;
@@ -158,34 +152,42 @@ R('PATCH', '/api/audio/:id', 'manager', async c => {
 // ---- Change the words, and the phones change. Used for one store, or for everything sent together from the hub.
 const dollars = t => [...String(t).matchAll(/\$\s?(\d[\d,]*)(\.\d\d)?(?!\d)/g)].map(m => Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')) * 100)), money = n => '$' + (n / 100).toFixed(2);
 const oldFiles = ids => all(`SELECT file FROM audio_versions WHERE asset_id IN (${ids.map(() => '?')})`, ...ids).map(v => v.file);
-async function rewrite(c, rows, ttsFor) {
-  const a = rows[0], text = str(c.body.script, 1500, 3), m = voiceMeta({ ...a, ...('name' in c.body ? { name: c.body.name } : {}), ...('price' in c.body ? { price: c.body.price } : {}), kind: a.kind }), said = dollars(text), named = dollars(m.name);
-  need(a.kind !== 'music', 'Music has no script.');
-  // Callers must never hear one price and be charged another by Susan.
-  if (said.length && m.price_cents != null) need(said.includes(m.price_cents), `The script says ${said.map(money).join(' and ')}, but Susan would still charge ${money(m.price_cents)}. Change the price too.`);
-  if (said.length && named.length) need(named.some(n => said.includes(n)), `The name still says ${named.map(money).join(' and ')}. Change the name to match the script.`);
-  if (text === a.script && /voice$/.test(a.source) && m.name === a.name && m.price_cents === a.price_cents) return { same: true };
-  const spoken = text !== a.script || !/voice$/.test(a.source), n = spoken ? await Au.ingest(await Au.speak(text, ttsFor), a.kind) : { file: a.file, seconds: a.seconds }, source = spoken ? (Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice') : a.source, drop = [];
-  tx(() => { for (const { id } of rows) { const x = get('SELECT * FROM audio_assets WHERE id=?', id); if (!x) continue;
-    run('INSERT INTO audio_versions (asset_id,name,script,file,seconds,source,price_cents,rights_note,rights_user,replaced_at,replaced_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, x.name, x.script, x.file, x.seconds, x.source, x.price_cents, x.rights_note, x.rights_user, Date.now(), c.user.id);
-    run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=? WHERE id=?', m.name, m.price_cents, text, n.file, n.seconds, source, spoken ? 'Generated in app from script' : x.rights_note, c.user.id, id);
-    for (const v of all('SELECT id,file FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT -1 OFFSET 5', id)) { run('DELETE FROM audio_versions WHERE id=?', v.id); drop.push(v.file); } } });
-  drop.forEach(Au.dropFile); return { name: m.name };
+const kindOf = { special: 'hold message', greeting: 'greeting', closed: 'closed message', overflow: 'busy message' };
+const called = m => kindOf[m.kind] + (m.name.toLowerCase() === kindOf[m.kind] ? '' : ` "${m.name}"`);
+const keep = (x, c) => run('INSERT INTO audio_versions (asset_id,name,script,file,seconds,source,price_cents,rights_note,rights_user,replaced_at,replaced_by,change_id,live,play_on,starts_on,ends_on) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', x.id, x.name, x.script, x.file, x.seconds, x.source, x.price_cents, x.rights_note, x.rights_user, Date.now(), c.user.id, x.change_id, x.live, x.play_on, x.starts_on, x.ends_on);
+// The message at another store that this one replaces: sent together before, same name, or the only one it has.
+const twin = (storeId, a) => { const l = all('SELECT * FROM audio_assets WHERE tenant_id=? AND kind=? ORDER BY live DESC, sort, id', storeId, a.kind); return (a.batch && l.find(x => x.batch === a.batch)) || l.find(x => x.name.toLowerCase() === a.name.toLowerCase()) || (l.length === 1 ? l[0] : null); };
+async function saveScript(c, t, a, { all: every }) {
+  const text = str(c.body.script, 1500, 3), said = dollars(text), before = a?.script || ''; need(a?.kind !== 'music', 'Music has no script.');
+  const b = { ...('name' in c.body ? { name: c.body.name } : {}), ...('price' in c.body ? { price: c.body.price } : {}) }, m = voiceMeta({ ...(a || { kind: 'special', name: 'Hold message' }), ...b, kind: a?.kind || 'special' });
+  // A plain price change in the words also changes what Susan charges, so nobody has to fix it twice.
+  const was = [...new Set(dollars(before))], now = [...new Set(said)];
+  if (was.length === 1 && now.length === 1 && was[0] !== now[0]) { if (!('price' in b) && m.price_cents === was[0]) m.price_cents = now[0]; if (!('name' in b) && dollars(m.name).includes(was[0])) m.name = m.name.replace(/\$\s?\d[\d,]*(\.\d\d)?/g, x => dollars(x)[0] === was[0] ? money(now[0]) : x).slice(0, 80); }
+  if (said.length && m.price_cents != null) need(said.includes(m.price_cents), `The script says ${said.map(money).join(' and ')}, but Susan would still charge ${money(m.price_cents)}. Change the price under Message options too.`);
+  if (every) need(c.user.role === 'admin' && t.business_id, 'Your role cannot change other stores.', 403);
+  const same = a && text === a.script && m.name === a.name && m.price_cents === a.price_cents; if (same && !every) return { same: true, sent: 0, failed: [] };
+  const reuse = a && text === a.script, n = reuse ? a : await Au.ingest(await Au.speak(text, t.id), m.kind), x = reuse ? { source: a.source, rights: a.rights_note } : { source: Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice', rights: 'Generated in app from script' };
+  const change = crypto.randomUUID(), batch = every ? change : null, stores = every ? all('SELECT * FROM tenants WHERE business_id=? ORDER BY id=? DESC, id', t.business_id, t.id) : [t], drop = []; let id = a?.id;
+  tx(() => { for (const s of stores) { const old = s.id === t.id ? a && get('SELECT * FROM audio_assets WHERE id=?', a.id) : twin(s.id, { ...m, batch: a?.batch, name: a?.name || m.name });
+    if (!old) { const k = addAsset(s.id, m, n, { ...x, script: text, batch, user: c.user.id }); run('UPDATE audio_assets SET change_id=? WHERE id=?', change, k); if (s.id === t.id) id = k; continue; }
+    keep(old, c); run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=?,batch=?,change_id=? WHERE id=?', m.name, m.price_cents, text, n.file, n.seconds, x.source, x.rights, c.user.id, batch, change, old.id);
+    if (every) run('UPDATE audio_assets SET live=?,play_on=?,starts_on=?,ends_on=? WHERE id=?', a?.live ?? 1, m.play_on, m.starts_on, m.ends_on, old.id);
+    for (const v of all('SELECT id,file FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT -1 OFFSET 5', old.id)) { run('DELETE FROM audio_versions WHERE id=?', v.id); drop.push(v.file); } }
+    history(c, every ? { businessId: t.business_id, summary: `${a ? 'Changed' : 'Added'} the ${called(m)} at all ${stores.length} stores`, before, after: text } : { tenantId: t.id, summary: `${a ? 'Changed' : 'Added'} the ${called(m)}`, before, after: text }); });
+  drop.forEach(Au.dropFile); audit({ ...c, tenantId: t.id }, every ? 'script.all' : 'script.change', m.name);
+  if (!every) { await Au.syncAudio(t.id); return { id, sent: 1, failed: [] }; }
+  const bad = await Au.syncMany(stores.map(s => s.id)); return { id, sent: stores.length - bad.length, failed: bad.map(i => storeShort(stores.find(s => s.id === i))) };
 }
-R('PUT', '/api/audio/:id/script', 'manager', async c => {
-  const a = mine('audio_assets', c, c.p.id), r = await rewrite(c, [a], c.tenantId); if (r.same) return { ok: true, same: true };
-  run('UPDATE audio_assets SET batch=NULL WHERE id=?', a.id); // from here on this store has its own wording
-  audit(c, 'script.change', r.name); await Au.syncAudio(c.tenantId); return { ok: true };
-}, T);
+R('POST', '/api/scripts', 'manager', c => saveScript(c, get('SELECT * FROM tenants WHERE id=?', c.tenantId), null, c.body), T);
+R('PUT', '/api/audio/:id/script', 'manager', c => { const a = mine('audio_assets', c, c.p.id); return saveScript(c, get('SELECT * FROM tenants WHERE id=?', c.tenantId), a, c.body); }, T);
 R('POST', '/api/audio/:id/undo', 'manager', async c => {
-  const a = mine('audio_assets', c, c.p.id), v = get('SELECT * FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT 1', a.id); need(v, 'There is nothing to undo.');
-  tx(() => { run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=?,batch=NULL WHERE id=?', v.name, v.price_cents, v.script, v.file, v.seconds, v.source, v.rights_note, v.rights_user, a.id); run('DELETE FROM audio_versions WHERE id=?', v.id); });
-  Au.dropFile(a.file); audit(c, 'script.undo', v.name); await Au.syncAudio(c.tenantId); return { ok: true };
+  const a = mine('audio_assets', c, c.p.id), t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), every = !!c.body.all; if (every) need(c.user.role === 'admin', 'Your role cannot change other stores.', 403);
+  const l = every ? all('SELECT a.* FROM audio_assets a JOIN tenants t ON t.id=a.tenant_id WHERE a.change_id=? AND t.business_id=?', a.change_id, t.business_id) : [a], last = id => get('SELECT * FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT 1', id); need(last(a.id) || every && a.change_id && l.length > 1, 'There is nothing to undo.');
+  const files = [], v0 = last(a.id); tx(() => { for (const x of l) { const v = last(x.id); files.push(x.file); if (!v) { run('DELETE FROM audio_assets WHERE id=?', x.id); continue; }
+    run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=?,batch=NULL,change_id=?,live=?,play_on=?,starts_on=?,ends_on=? WHERE id=?', v.name, v.price_cents, v.script, v.file, v.seconds, v.source, v.rights_note, v.rights_user, v.change_id, v.live, v.play_on, v.starts_on, v.ends_on, x.id); run('DELETE FROM audio_versions WHERE id=?', v.id); }
+    history(c, { ...(every ? { businessId: t.business_id } : { tenantId: t.id }), summary: `Undid the last change to the ${called(a)}${every ? ` at all ${l.length} stores` : ''}`, before: a.script, after: v0?.script || '' }); });
+  files.forEach(Au.dropFile); audit(c, every ? 'script.undo.all' : 'script.undo', a.name); const bad = await Au.syncMany(l.map(x => x.tenant_id)); return { sent: l.length - bad.length, failed: bad };
 }, T);
-R('PUT', '/api/admin/hub/:batch/script', 'admin', async c => {
-  const rows = all('SELECT * FROM audio_assets WHERE batch=? ORDER BY id', c.p.batch); need(rows.length, 'Not found.', 404); const r = await rewrite(c, rows, 0); if (r.same) return { sent: rows.length, same: true, failed: [] };
-  const failed = []; for (const x of rows) { audit({ ...c, tenantId: x.tenant_id }, 'script.hub', r.name); await Au.syncAudio(x.tenant_id).catch(() => failed.push(storeLabel(get('SELECT name,store_number FROM tenants WHERE id=?', x.tenant_id)))); } return { sent: rows.length - failed.length, failed };
-});
 R('DELETE', '/api/audio/:id', 'manager', async c => { const a = mine('audio_assets', c, c.p.id), old = oldFiles([a.id]); run('DELETE FROM audio_assets WHERE id=?', a.id); run('UPDATE tenants SET music_id=NULL WHERE id=? AND music_id=?', c.tenantId, a.id); [a.file, ...old].forEach(Au.dropFile); audit(c, 'voiceover.delete', a.name); await Au.syncAudio(c.tenantId); return { ok: true }; }, T);
 R('GET', '/api/audio/:id/file', 'manager', c => ({ sendFile: Au.assetPath(mine('audio_assets', c, c.p.id).file) }), T);
 R('GET', '/api/onair/:which', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), w = pick(c.p.which, ['hold', 'answer', 'closed', 'overflow']); return { sendFile: w === 'hold' ? path.join(cfg.mohDir, `t${t.id}`, `hold-${t.audio_sig}.wav`) : path.join(cfg.promptDir, `t${t.id}`, w + '.wav') }; }, T);
@@ -215,34 +217,82 @@ const tile = t => { const today = Au.localDay(t.timezone), l = Au.liveAudio(t, t
   return { ...pubTenant(t), review: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND status!='rejected' AND (status='pending' OR next IS NOT NULL OR (gone=1 AND status='approved'))", t.id).n, menu_items: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved'", t.id).n, orders_open: K.openOrders(t.id).length, contact_name: t.contact_name, contact_phone: t.contact_phone, contact_email: t.contact_email, address: t.address, notes: t.notes, external_id: t.external_id, live: live.map(a => ({ id: a.id, name: a.name, ends_on: a.ends_on })), calls_now: P.liveCount(t.id), staff_online: P.snapshot(t.id).team.filter(u => u.available && u.state !== 'offline').length, by_phone: t.staff_mode !== 'app' && !!t.staff_phone,
     calls_today: get('SELECT COUNT(*) n FROM calls WHERE tenant_id=? AND started_at>?', t.id, Date.now() - 864e5).n }; };
 R('GET', '/api/admin/restaurants', 'admin', () => all('SELECT * FROM tenants ORDER BY name COLLATE NOCASE').map(tile));
-const DETAILS = { store_number: v => str(String(v ?? ''), 24).replace(/^(store|number|no\.?|#|\s)+/i, '').slice(0, 16), public_phone: usPhone, staff_phone: usPhone, website: v => siteUrl(v), group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
-const ADMIN = { ...DETAILS, name: RULES.name, timezone: zone, did, status: v => pick(v, ['setup', 'active', 'suspended']), max_calls: v => int(v, 1, 500), price_cents: v => int(v, 0, 1e6), included_minutes: v => int(v, 0, 1e6), ai_minutes_cap: v => int(v, 0, 1e6), answer_mode: RULES.answer_mode };
+const DETAILS = { store_number: v => str(String(v ?? ''), 60).replace(/^(store|number|no\.?|#|\s)+/i, '').slice(0, 40), public_phone: usPhone, staff_phone: usPhone, website: v => siteUrl(v), group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
+const ADMIN = { ...DETAILS, timezone: zone, did, status: v => pick(v, ['setup', 'active', 'suspended']), max_calls: v => int(v, 1, 500), price_cents: v => int(v, 0, 1e6), included_minutes: v => int(v, 0, 1e6), ai_minutes_cap: v => int(v, 0, 1e6), answer_mode: RULES.answer_mode };
 const didFree = (d, id) => { if (d) need(!get('SELECT 1 FROM tenants WHERE did=? AND id!=?', did(d), id), 'That phone number is already assigned.', 409); };
+const BIZ = { name: v => str(v, 80, 1), website: v => siteUrl(v), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', notes: v => str(v, 5000), voice: v => v ? pick(v, Object.keys(cfg.eleven.voices)) : '' };
+const FIELD = { name: 'name', store_number: 'store number', website: 'website', contact_name: 'contact name', contact_phone: 'contact phone', contact_email: 'contact email', address: 'address', notes: 'notes', did: "Susan's number", public_phone: 'customer number', staff_phone: 'team phone', timezone: 'time zone', voice: 'voice', max_calls: 'most calls at once', included_minutes: 'included minutes', ai_minutes_cap: 'Susan minutes', price_cents: 'monthly price', group_tag: 'group' };
+const changes = (a, b) => Object.keys(FIELD).filter(k => k in b && String(a[k] ?? '') !== String(b[k] ?? '')).map(k => [FIELD[k], a[k], b[k]]);
+const logChanges = (c, at, l) => { if (l.length) history(c, { ...at, summary: 'Changed ' + l.map(x => x[0]).join(', '), before: l.map(x => `${x[0]}: ${x[1] || 'empty'}`).join('\n'), after: l.map(x => `${x[0]}: ${x[2] || 'empty'}`).join('\n') }); };
+function addBusiness(b, src) {
+  const v = Object.fromEntries(Object.keys(BIZ).map(k => [k, k === 'voice' ? '' : BIZ[k](b[k] ?? '')])); need(!get('SELECT 1 FROM businesses WHERE name=?', v.name), `${v.name} is already here.`, 409);
+  const id = Number(run('INSERT INTO businesses (name,website,contact_name,contact_phone,contact_email,notes,created_at) VALUES (?,?,?,?,?,?,?)', v.name, v.website, v.contact_name, v.contact_phone, v.contact_email, v.notes, Date.now()).lastInsertRowid); history(src, { businessId: id, summary: 'Added this business' }); return get('SELECT * FROM businesses WHERE id=?', id);
+}
+const bizOf = c => { const b = get('SELECT * FROM businesses WHERE id=?', +c.p.id); need(b, 'Not found.', 404); return b; };
+const byNumber = (a, b) => a.store_number.localeCompare(b.store_number, 'en', { numeric: true, sensitivity: 'base' });
+R('GET', '/api/admin/businesses', 'admin', () => all("SELECT b.*, COUNT(t.id) stores, COALESCE(SUM(t.status='setup'),0) setup FROM businesses b LEFT JOIN tenants t ON t.business_id=b.id GROUP BY b.id ORDER BY b.name COLLATE NOCASE"));
+R('POST', '/api/admin/businesses', 'admin', c => { need(c.body.website, 'A website is required. Susan learns the menu from it.'); const b = tx(() => addBusiness(c.body, c)); audit(c, 'business.add', b.name); return { id: b.id }; });
+R('GET', '/api/admin/businesses/:id', 'admin', c => { const b = bizOf(c); return { ...b, voices: Object.keys(cfg.eleven.voices), list: all('SELECT * FROM tenants WHERE business_id=?', b.id).sort(byNumber).map(t => ({ id: t.id, label: storeLabel(t), short: storeShort(t), address: t.address, status: t.status, did: t.did, script: get("SELECT script FROM audio_assets WHERE tenant_id=? AND kind='special' AND live=1 ORDER BY sort,id LIMIT 1", t.id)?.script || '', orders: K.openOrders(t.id).length })) }; });
+R('PATCH', '/api/admin/businesses/:id', 'admin', async c => {
+  const b = bizOf(c), v = Object.fromEntries(Object.keys(BIZ).filter(k => k in c.body).map(k => [k, BIZ[k](c.body[k])])); if (!Object.keys(v).length) return { ok: true }; need(!v.name || !get('SELECT 1 FROM businesses WHERE name=? AND id!=?', v.name, b.id), 'Another business already has that name.', 409);
+  tx(() => { run(`UPDATE businesses SET ${Object.keys(v).map(k => k + '=?').join(',')} WHERE id=?`, ...Object.values(v), b.id); if (v.name) run('UPDATE tenants SET name=?, group_tag=? WHERE business_id=?', v.name, v.name.slice(0, 40), b.id); if ('website' in v) run('UPDATE tenants SET website=? WHERE business_id=? AND website=?', v.website, b.id, b.website); logChanges(c, { businessId: b.id }, changes(b, v)); });
+  audit(c, 'business.update', b.name); return { ok: true };
+});
+R('GET', '/api/admin/businesses/:id/history', 'admin', c => { const b = bizOf(c), w = ['business_id=?'], v = [b.id], q = str(c.query.get('q') || '', 80), limit = int(c.query.get('limit') || 50, 1, 5000), offset = int(c.query.get('offset') || 0, 0, 1e7); if (c.query.get('store')) { w.push('(tenant_id=? OR tenant_id IS NULL)'); v.push(+c.query.get('store')); }
+  if (q) { const l = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'; w.push("(summary LIKE ? ESCAPE '\\' OR place LIKE ? ESCAPE '\\' OR who LIKE ? ESCAPE '\\' OR before LIKE ? ESCAPE '\\' OR after LIKE ? ESCAPE '\\')"); v.push(l, l, l, l, l); } const s = w.join(' AND '); return { total: get(`SELECT COUNT(*) n FROM history WHERE ${s}`, ...v).n, rows: all(`SELECT id,ts,tenant_id,place,who,summary,before,after FROM history WHERE ${s} ORDER BY id DESC LIMIT ? OFFSET ?`, ...v, limit, offset) }; });
+// Deleting is typed out by name, because it cannot be undone.
+async function wipeStores(l) {
+  for (const t of l) need(!P.liveCount(t.id), `${storeLabel(t)} has a caller on the line. Try again in a minute.`, 409);
+  const ids = l.map(t => t.id), files = ids.flatMap(i => [...all('SELECT file FROM audio_assets WHERE tenant_id=?', i).map(a => a.file), ...oldFiles(all('SELECT id FROM audio_assets WHERE tenant_id=?', i).map(a => a.id))]), calls = ids.flatMap(i => all('SELECT uniqueid u FROM orders WHERE tenant_id=?', i).map(o => o.u));
+  for (const i of ids) P.bus.emit('tenant-end', i); tx(() => { for (const i of ids) { for (const x of ['tts_usage', 'billing_events', 'audit']) run(`DELETE FROM ${x} WHERE tenant_id=?`, i); run('DELETE FROM tenants WHERE id=?', i); } });
+  files.forEach(Au.dropFile); for (const u of calls) fs.rmSync(fileFor(u) + '.wav', { force: true }); await P.applyConfig(); for (const i of ids) for (const d of [cfg.mohDir, cfg.promptDir]) fs.rmSync(path.join(d, 't' + i), { recursive: true, force: true });
+}
+const typed = (c, name) => need(str(c.body.confirm || '', 120).toLowerCase() === name.toLowerCase(), `Type ${name} to confirm.`);
+R('DELETE', '/api/admin/businesses/:id', 'admin', async c => { const b = bizOf(c); typed(c, b.name); await wipeStores(all('SELECT * FROM tenants WHERE business_id=?', b.id)); run('DELETE FROM businesses WHERE id=?', b.id); audit(c, 'business.delete', b.name); return { ok: true }; });
+R('DELETE', '/api/admin/restaurants/:id', 'admin', async c => { const t = get('SELECT * FROM tenants WHERE id=?', +c.p.id); need(t, 'Not found.', 404); typed(c, storeShort(t)); await wipeStores([t]); history(c, { businessId: t.business_id, summary: `Deleted ${storeShort(t)} and its data` }); audit(c, 'store.delete', storeLabel(t)); return { ok: true }; });
+// A customer who asks to be forgotten: their number and name leave every call and order. The sales totals stay.
+R('POST', '/api/admin/erase-caller', 'admin', c => { const n = did(c.body.phone); need(n, 'Enter the phone number.'); for (const o of all('SELECT uniqueid u FROM orders WHERE caller=?', n)) fs.rmSync(fileFor(o.u) + '.wav', { force: true }); const a = run("UPDATE calls SET caller='',caller_name='' WHERE caller=?", n).changes, o = run("UPDATE orders SET caller='',customer='',notes='' WHERE caller=?", n).changes; audit(c, 'caller.erase', `${a} calls, ${o} orders`); return { calls: Number(a), orders: Number(o) }; });
 function createTenant(b, src) {
-  if (src.user) need(b.website, 'A website is required. Susan learns the menu from it.'); didFree(b.did, 0); const name = str(b.name, 80, 1);
-  const id = Number(run('INSERT INTO tenants (name,status,overflow_action,external_id,created_at) VALUES (?,?,?,?,?)', name, 'setup', 'message', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
+  let biz = b.business_id ? get('SELECT * FROM businesses WHERE id=?', +b.business_id) : get('SELECT * FROM businesses WHERE name=?', str(b.name, 80, 1)); need(biz || !b.business_id, 'That business was not found.', 404);
+  const website = b.website || biz?.website; need(website, 'A website is required. Susan learns the menu from it.'); if (!biz) biz = addBusiness({ ...b, notes: '' }, src);
+  b = { ...b, name: biz.name, website, group_tag: b.group_tag || biz.name.slice(0, 40) }; const name = biz.name, num = DETAILS.store_number(b.store_number); didFree(b.did, 0);
+  const others = all('SELECT store_number FROM tenants WHERE business_id=?', biz.id); need(num || !others.length, `Give this store a number or name. ${name} already has a store.`); need(!others.some(o => o.store_number.toLowerCase() === num.toLowerCase()), `${storeLabel({ name, store_number: num })} is already here.`, 409);
+  const id = Number(run('INSERT INTO tenants (business_id,name,status,overflow_action,external_id,created_at) VALUES (?,?,?,?,?,?)', biz.id, name, 'setup', 'message', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
   patch(id, Object.fromEntries(Object.entries(b).filter(([k, v]) => k in ADMIN && k !== 'status' && v !== '' && v != null)), ADMIN);
-  // Stores of one company are grouped by themselves, so one tap can send a special to all of them.
-  run("UPDATE tenants SET group_tag=substr(name,1,40) WHERE id=? AND store_number!='' AND group_tag=''", id);
   if (b.staff_phone) { const t = get('SELECT * FROM tenants WHERE id=?', id); checkLine({ ...t, staff_mode: 'phone' }, { staff_phone: b.staff_phone, public_phone: b.public_phone || '' }); run("UPDATE tenants SET staff_mode='phone' WHERE id=?", id); }
   for (let d = 0; d < 7; d++) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', id, d, '11:00', '21:00');
-  audit({ ...src, tenantId: id }, 'restaurant.add', name); return id;
+  audit({ ...src, tenantId: id }, 'restaurant.add', name); history(src, { tenantId: id, summary: 'Added this store' }); return id;
 }
 R('POST', '/api/admin/restaurants', 'admin', async c => { const id = tx(() => createTenant(c.body, c)); await Au.syncAudio(id); K.readSite(id).catch(() => {}); return { id }; });
 R('PATCH', '/api/admin/restaurants/:id', 'admin', async c => {
   const t = get('SELECT * FROM tenants WHERE id=?', +c.p.id); need(t, 'Not found.', 404); didFree(c.body.did, t.id); checkLine(t, c.body); if (c.body.staff_phone && !t.staff_phone && t.staff_mode === 'app') run("UPDATE tenants SET staff_mode='phone' WHERE id=?", t.id);
   if (c.body.status === 'active') need(('did' in c.body ? c.body.did : t.did), 'Assign a phone number before turning this restaurant on.'); if (c.body.status === 'active') need('website' in c.body ? c.body.website : t.website, 'Add the website before turning this restaurant on.');
-  patch(t.id, c.body, ADMIN); audit({ ...c, tenantId: t.id }, 'restaurant.update', Object.keys(c.body).join(', ')); 
+  delete c.body.name; if ('store_number' in c.body) { const n = DETAILS.store_number(c.body.store_number); need(!get('SELECT 1 FROM tenants WHERE business_id=? AND id!=? AND store_number=? COLLATE NOCASE', t.business_id, t.id, n), 'Another store already has that number.', 409); }
+  patch(t.id, c.body, ADMIN); audit({ ...c, tenantId: t.id }, 'restaurant.update', Object.keys(c.body).join(', ')); logChanges(c, { tenantId: t.id }, changes(t, get('SELECT * FROM tenants WHERE id=?', t.id))); if (c.body.status && c.body.status !== t.status) history(c, { tenantId: t.id, summary: c.body.status === 'active' ? 'Turned on the phone line' : 'Paused the phone line' });
   if (c.body.status === 'suspended') P.bus.emit('tenant-end', t.id);
   await Au.syncAudio(t.id); await P.applyConfig(); return { ok: true };
 });
-R('POST', '/api/admin/restaurants/import', 'admin', async c => { need(Array.isArray(c.body.rows) && c.body.rows.length <= 500, 'Up to 500 restaurants at a time.'); const res = c.body.rows.map(r => { try { return { name: r.name, id: tx(() => createTenant(r, c)) }; } catch (e) { return { name: r.name, error: e.status ? e.message : 'Could not be added.' }; } }); for (const r of res) if (r.id) await Au.syncAudio(r.id); return res; });
+// Bring an old list over. Headings from most spreadsheets work, and running it twice updates instead of doubling.
+const HEAD = { name: 'business company customer restaurant restaurant_name business_name company_name brand', store_number: 'store store_no store_num store_name location unit location_number', website: 'site url web_site domain', address: 'store_address street_address location_address', contact_name: 'contact manager owner', contact_phone: 'phone phone_number', contact_email: 'email email_address', public_phone: 'store_phone customer_number', staff_phone: 'team_phone', did: 'susan_number ai_number', notes: 'note comments', script: 'message hold_message on_hold_message message_script current_script' };
+const tidy = r => { const o = {}; for (const [k, v] of Object.entries(r)) { const x = k.toLowerCase().replace(/#/g, ' no ').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), f = x in HEAD ? x : Object.keys(HEAD).find(h => HEAD[h].split(' ').includes(x)); if (f && v != null && String(v).trim()) o[f] ??= String(v).trim(); } return o; };
+R('POST', '/api/admin/import', 'admin', async c => {
+  need(Array.isArray(c.body.rows) && c.body.rows.length <= 100, 'Send up to 100 rows at a time.'); const done = [], sync = new Set(), voices = new Map();
+  for (const raw of c.body.rows) { const r = tidy(raw); try {
+    need(r.name, 'No business name in this row.'); const biz = get('SELECT * FROM businesses WHERE name=?', r.name.slice(0, 80)), num = DETAILS.store_number(r.store_number), old = biz && get('SELECT * FROM tenants WHERE business_id=? AND store_number=? COLLATE NOCASE', biz.id, num); let id = old?.id;
+    if (old) { const v = Object.fromEntries(['address', 'contact_name', 'contact_phone', 'contact_email', 'public_phone', 'staff_phone', 'notes'].filter(k => r[k]).map(k => [k, r[k]])); checkLine(old, v); patch(id, v, DETAILS); logChanges(c, { tenantId: id }, changes(old, get('SELECT * FROM tenants WHERE id=?', id))); }
+    else id = tx(() => createTenant({ ...r, store_number: num }, c));
+    if (r.script && !get("SELECT 1 FROM audio_assets WHERE tenant_id=? AND kind='special'", id)) { const text = str(r.script, 1500, 3), key = (biz?.id || get('SELECT business_id b FROM tenants WHERE id=?', id).b) + text; if (!voices.has(key)) voices.set(key, get("SELECT a.file,a.seconds FROM audio_assets a JOIN tenants t ON t.id=a.tenant_id WHERE t.business_id=(SELECT business_id FROM tenants WHERE id=?) AND a.script=? AND a.source LIKE '%voice' LIMIT 1", id, text) || await Au.ingest(await Au.speak(text, id), 'special')); addAsset(id, voiceMeta({ kind: 'special', name: 'Hold message' }), voices.get(key), { source: Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice', script: text, rights: 'Generated in app from script', user: c.user.id }); history(c, { tenantId: id, summary: 'Added the hold message from an imported list', after: text }); }
+    sync.add(id); done.push({ id, updated: !!old });
+  } catch (e) { done.push({ name: [r.name, r.store_number].filter(Boolean).join(' ') || 'Row', error: e.status ? e.message : 'Could not be added.' }); } }
+  await Au.syncMany([...sync]); await P.applyConfig(); return done;
+});
 // One upload, many restaurants. The audio file is stored once and shared.
 R('POST', '/api/admin/hub', 'admin', async c => {
   const ids = [...new Set((c.raw ? (c.query.get('to') || '').split(',') : c.body.to || []).map(Number))].filter(i => get('SELECT 1 FROM tenants WHERE id=?', i)); need(ids.length, 'Choose at least one restaurant.');
   const m = metaOf(c), [a, x] = await makeAsset(c, m, 0), batch = crypto.randomUUID();
   tx(() => ids.forEach(id => { addAsset(id, m, a, { ...x, batch }); audit({ ...c, tenantId: id }, 'voiceover.hub', m.name); }));
-  const failed = []; for (const id of ids) await Au.syncAudio(id).catch(e => failed.push(get('SELECT name FROM tenants WHERE id=?', id).name));
+  for (const b of all(`SELECT business_id b, COUNT(*) n FROM tenants WHERE id IN (${ids.map(() => '?')}) GROUP BY business_id`, ...ids)) history(c, { businessId: b.b, summary: `Added the recording "${m.name}" at ${b.n} store${b.n === 1 ? '' : 's'}`, after: x.script || '' });
+  const failed = (await Au.syncMany(ids)).map(i => storeLabel(get('SELECT name,store_number FROM tenants WHERE id=?', i)));
   return { batch, sent: ids.length - failed.length, failed };
 }, { upload: true });
 R('GET', '/api/admin/hub', 'admin', () => all(`SELECT batch, MIN(id) id, name, kind, seconds, source, script, starts_on, ends_on, play_on, MAX(live) live, MAX(price_cents) price_cents, COUNT(*) n, GROUP_CONCAT(tenant_id) ids, created_at FROM audio_assets WHERE batch IS NOT NULL GROUP BY batch ORDER BY created_at DESC LIMIT 100`).map(b => ({ ...b, live: !!b.live, ids: b.ids.split(',').map(Number) })));
@@ -253,19 +303,10 @@ R('PATCH', '/api/admin/hub/:batch', 'admin', async c => {
   for (const r of rows) { audit({ ...c, tenantId: r.tenant_id }, 'voiceover.hub.update', m.name); await Au.syncAudio(r.tenant_id); } return { ok: true };
 });
 R('DELETE', '/api/admin/hub/:batch', 'admin', async c => { const rows = all('SELECT * FROM audio_assets WHERE batch=?', c.p.batch); need(rows.length, 'Not found.', 404); const old = oldFiles(rows.map(r => r.id)); run('DELETE FROM audio_assets WHERE batch=?', c.p.batch); [rows[0].file, ...old].forEach(Au.dropFile); for (const r of rows) { audit({ ...c, tenantId: r.tenant_id }, 'voiceover.hub.delete', r.name); await Au.syncAudio(r.tenant_id); } return { ok: true }; });
-R('GET', '/api/admin/system', 'admin', () => ({ phoneServer: P.pbx.up, trunk: P.pbx.trunk, since: P.pbx.since, calls: P.totalCalls(), tts: Au.ttsMode(), push: pushReady, billing: B.stripeReady(), crm: !!process.env.CRM_KEY, ai: !!cfg.aiSipUri }));
+R('GET', '/api/admin/system', 'admin', () => ({ phoneServer: P.pbx.up, trunk: P.pbx.trunk, since: P.pbx.since, calls: P.totalCalls(), tts: Au.ttsMode(), push: pushReady, billing: B.stripeReady(), voices: Object.keys(cfg.eleven.voices), ai: !!cfg.aiSipUri }));
 
 // ---- Machine-to-machine
 const sameSecret = (a, b) => a && b && crypto.timingSafeEqual(Buffer.from(A.sha(a)), Buffer.from(A.sha(b)));
-// Any CRM can post here when a restaurant is added or edited. Repeats with the same external_id update the same tile.
-R('POST', '/api/crm/restaurants', null, async c => {
-  need(!A.limited('crm:' + c.ip, 300, 6e4), 'Too many requests.', 429); need(sameSecret((c.req.headers.authorization || '').replace(/^Bearer /, ''), process.env.CRM_KEY), 'Invalid CRM key.', 401); c.body = crmBody(c.rawText);
-  for (const k of ['public_phone', 'staff_phone']) try { if (c.body[k]) c.body[k] = usPhone(c.body[k]); } catch { delete c.body[k]; } if (c.body.staff_phone && c.body.staff_phone === c.body.public_phone) delete c.body.staff_phone; // a bad phone must never stop a restaurant from appearing
-  const ext = str(String(c.body.external_id ?? ''), 100, 1), old = get('SELECT * FROM tenants WHERE external_id=?', ext);
-  if (!old) { const id = tx(() => createTenant({ ...c.body, external_id: ext, did: undefined, price_cents: undefined, included_minutes: undefined, max_calls: undefined }, { ip: c.ip })); await Au.syncAudio(id); if (c.body.website) K.readSite(id).catch(() => {}); return { id, created: true }; }
-  // The CRM owns contact details only. It can never change phone numbers, status, limits or price.
-  const newSite = c.body.website && siteUrl(c.body.website) !== old.website; patch(old.id, Object.fromEntries(Object.entries(c.body).filter(([, v]) => v !== '' && v != null)), { ...DETAILS, name: RULES.name, timezone: zone }); audit({ tenantId: old.id, ip: c.ip }, 'crm.update'); await P.applyConfig(); if (newSite) K.readSite(old.id).catch(() => {}); return { id: old.id, created: false };
-}, { rawText: true });
 // The voice provider calls these during a live call. It must know our key AND name a call that is live right now.
 const aiAuth = c => { need(!A.limited('ai:' + c.ip, 3000, 6e4), 'Too many requests.', 429); need(K.keyOk(c.req.headers.authorization), 'Invalid key.', 401); };
 R('POST', '/api/ai/start', null, c => { aiAuth(c); const s = K.start(c.body.call_sid || c.body.call_id); need(s, 'No live call with that ID.', 404); return { type: 'conversation_initiation_client_data', dynamic_variables: s }; });
@@ -276,7 +317,7 @@ export async function handle(req, url, ip, readBody) {
   const hits = routes.filter(r => r.re.test(url.pathname)), r = hits.find(r => r.method === req.method);
   if (!r) throw err(hits.length ? 405 : 404, 'Not found.');
   const c = { req, ip, query: url.searchParams, p: r.re.exec(url.pathname).groups || {}, body: {} };
-  const machine = url.pathname === '/api/stripe/webhook' || url.pathname === '/api/crm/restaurants' || url.pathname.startsWith('/api/ai/');
+  const machine = url.pathname === '/api/stripe/webhook' || url.pathname.startsWith('/api/ai/');
   if (req.method !== 'GET' && !machine) need(req.headers.origin === cfg.origin, 'Request blocked.', 403); // CSRF: same-origin only
   if (r.role) {
     c.session = A.sessionOf(req); need(c.session, 'Please sign in.', 401); c.user = c.session.user;

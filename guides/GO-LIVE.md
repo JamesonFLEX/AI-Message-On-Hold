@@ -25,9 +25,9 @@ This creates every secret, locks the firewall, gets the HTTPS certificate, build
 - [ ] Outage fallback: on the number, set call forwarding **on failure** to a phone someone answers. This works even if this server is completely down.
 
 ## 4. First restaurant
-- [ ] Central Command, Add a restaurant, enter the Telnyx number, then **Turn on phone line**.
-- [ ] Voiceovers: upload or script a special. Set hours in Settings.
-- [ ] Team: add two employees, send each their link.
+- [ ] **Businesses**, **Add business**, then **Add store**. In the store, open **Contact and notes**, enter the Telnyx number as the number Susan answers, save, then **Turn on**.
+- [ ] Type the hold message on the store page and save. Set hours under Setup, Phone and hours.
+- [ ] Setup, Staff: add two employees, send each their link.
 
 No tablet? Skip step 5 and follow [NO-HARDWARE.md](NO-HARDWARE.md).
 

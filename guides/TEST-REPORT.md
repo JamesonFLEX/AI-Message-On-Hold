@@ -1,17 +1,17 @@
-# Test report, version 0.7.0
+# Test report, version 0.8.0
 December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machine.
 
 **How it was tested:** real SIP callers with real two-way G.711 audio called a real Asterisk server. Real browsers answered over encrypted WebRTC. Each caller and employee had a unique tone, so the tests prove exactly who heard whom. "Match" compares what the caller heard to the published file.
 
 **What that does not prove:** no call came from the public phone network, and no physical phone was used.
 
-## Passed: phone system (40 of 40)
+## Passed: phone system (42 of 42)
 | Test | Result | Detail |
 |---|---|---|
 | Setup: Asterisk, app, two restaurants, three employee devices | Pass | Asterisk 22.12.0 |
-| Three simultaneous callers, one number: two go to separate devices, third waits on hold audio | Pass | picked up within 0 ms of each other, hold audio match 95.5% |
-| Hold, resume and mute | Pass | sound within 241 ms of answering, hold audio match 96.4% |
-| Answer speed over 12 calls | Pass | sound in 294 ms typical, 384 ms slowest |
+| Three simultaneous callers, one number: two go to separate devices, third waits on hold audio | Pass | picked up within 1 ms of each other, hold audio match 95.5% |
+| Hold, resume and mute | Pass | sound within 161 ms of answering, hold audio match 96.5% |
+| Answer speed over 12 calls | Pass | sound in 365 ms typical, 378 ms slowest |
 | Pass sends the call to the next employee | Pass |  |
 | Caller hangs up while waiting: logged as abandoned, phone stops ringing | Pass |  |
 | Pressing a key skips the opening message | Pass | rang 82 ms after the key |
@@ -24,7 +24,9 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | Hub: one upload goes live on two restaurants, at answer and on hold | Pass | hold loop 15.0 sec |
 | Ending the special in the hub removes it everywhere | Pass |  |
 | Changing audio while a caller is on hold does not drop or silence the caller | Pass |  |
-| Typing a new script: the next caller hears it on hold, the other store does not change | Pass | new recording on the phones 0.9 sec after saving, draft voice |
+| Typing a new script: the next caller hears it on hold, the other store does not change | Pass | new recording on the phones 1.0 sec after saving, draft voice |
+| Owner in a real browser: add a business and stores, apply a script to all, a caller hears it, history shows it | Pass |  |
+| Apply to all 100 stores of one business | Pass | all 100 on the phones in 1.0 sec, draft voice |
 | Restaurants are isolated: calls, live state, API and SIP logins | Pass |  |
 | Unknown numbers and outbound calls are refused | Pass | outbound refused with 403 |
 | Line limit: extra caller gets a busy signal instead of being billed | Pass |  |
@@ -47,15 +49,15 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | No tablet: two callers, one store phone: second waits on specials, then gets through | Pass |  |
 | Every call to a store phone is signed for the carrier; unsigned ones are refused | Pass |  |
 | Usage and billing math match the call log | Pass | 52 calls, 8 min |
-| Load: 150 callers on hold at once while a real conversation continues | Pass | 149/150 clean, Asterisk used 39% of one CPU core and 86 MB |
+| Load: 150 callers on hold at once while a real conversation continues | Pass | 150/150 clean, Asterisk used 42% of one CPU core and 86 MB |
 
 In the Susan tests a stand-in voice endpoint answered the calls and used the real order and transfer connections. It was not ElevenLabs. In the No tablet tests a simulated phone stood in for the store's phone: it answered, listened, pressed keys, ignored calls, and forwarded back to us.
 
 ## Passed: encrypted carrier connection
 A second Asterisk played the carrier using the production TLS and SRTP settings. Certificate verified, audio arrived intact, health check worked, and an unencrypted call was refused.
 
-## Passed: security and logic (30 of 30)
-Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, CRM connection including awkward Quickbase values, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, website reading (menus, hours, PDF, blocked private addresses), approval before use, order pricing, billing math, payment webhook signatures, path tricks.
+## Passed: security and logic (32 of 32)
+Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, businesses and stores, applying a script to all stores, undo, history, import, deleting, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, website reading (menus, hours, PDF, blocked private addresses), approval before use, order pricing, billing math, payment webhook signatures, path tricks.
 
 ## Susan's conversation (ElevenLabs simulated callers)
 Two full-order scripts, three runs each, passed 6 of 6: pay at pickup, and changing the order then trying to read a card number. She corrected the order, totaled it right, refused the card and offered the team.
@@ -74,7 +76,7 @@ None in the final run. Earlier failures and their fixes are in CHANGELOG.md.
 | Docker images, HTTPS certificate, firewall, setup script | The workspace cannot reach the Docker registry. Files were syntax-checked only | First run of deploy/setup.sh |
 | Backup and restore scripts | They depend on Docker | Run both once on the server |
 | TURN relay for restrictive networks | Needs a public server | Test from a guest or office network |
-| A real Quickbase webhook | Needs the live server. Tested with simulated Quickbase messages | CRM.md, last step |
+| Importing a real customer list | Tested with sample rows only | Import a copy of your list and compare the counts |
 | Ringing a real store phone, real key presses, and forwarding from a real phone company | Needs the live server and number | NO-HARDWARE.md, Set it up |
 | Orders page on a real computer and phone browser | Tested in Chromium at phone and computer sizes only | Open it on each device |
 | Time to publish a changed script in Susan's ElevenLabs voice | Measured with the built-in draft voice only | Change one script after adding the keys |

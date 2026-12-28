@@ -18,9 +18,9 @@ The restaurant keeps its number and its regular phone. Nothing is shipped or ins
 **Why a different line?** When every call to the main number is forwarded, a call from us to that number would be forwarded straight back to Susan. The app refuses this setup. If only one line exists, choose "Only calls we miss or when we are busy", or move the number to this service after a successful pilot. If a loop happens anyway, it is caught on the first pass and a warning shows in the app.
 
 ## Set it up
-- [ ] Central Command, Add a restaurant: website, number customers call, phone the team answers.
+- [ ] **Businesses**, open the business, **Add store**: number customers call, phone the team answers.
 - [ ] Add the number Susan answers, then **Turn on phone line**.
-- [ ] Settings, **How calls reach your team**, **Call it now to test**. The store's phone should ring.
+- [ ] Setup, Phone and hours, **How calls reach your team**, **Call it now to test**. The store's phone should ring.
 - [ ] Turn on forwarding at the restaurant. The Settings page shows the steps with the right number filled in.
 
 | Forward | Turn on | Turn off |
@@ -46,7 +46,7 @@ These are common codes. Phone companies differ, so confirm with the restaurant's
 | History | Managers | Any date range, search, spreadsheet download |
 | What sells | Managers | Best sellers, busy hours and days, average order, repeat callers |
 
-You also get **What sells** across every restaurant in Central Command.
+You also get **Sales** across every store on the home screen.
 
 Customer names and phone numbers are erased from orders after 180 days (`RETAIN_CALL_DAYS`). Items, totals and times are kept for the sales numbers. Totals are before tax, and "sales" means orders Susan took. It is not proof the customer paid.
 

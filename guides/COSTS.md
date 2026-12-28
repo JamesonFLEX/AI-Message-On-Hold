@@ -25,7 +25,7 @@ Per restaurant per month at the proposed **2,000 included minutes**, with 10 res
 | **Direct cost** | **about $11.30** |
 | **Left for support, filings, tax and profit** | **about $37.70** |
 
-2,000 minutes is about 65 minutes a day. Overage is set to 2 cents a minute, over six times cost. Both can be changed per restaurant in Central Command. Overage is calculated and shown but **never charged automatically**. Do not advertise "unlimited".
+2,000 minutes is about 65 minutes a day. Overage is set to 2 cents a minute, over six times cost. Both can be changed for each store under Contact and notes. Overage is calculated and shown but **never charged automatically**. Do not advertise "unlimited".
 
 ## Ringing the store's regular phone
 Calls out cost about half a cent a minute at Telnyx's listed $0.005. A 45 second order readout is under half a cent. A transferred customer uses two lines at once, about $0.0082 a minute together. At 50 orders a day read aloud, plan on roughly $6 to $8 a month per store.
@@ -37,7 +37,7 @@ The phone company side is effectively unlimited: Telnyx lists unlimited concurre
 2. **Your bill.** Every waiting caller costs $0.0032 a minute. 100 people holding for 3 minutes is 96 cents.
 3. **Staff.** More lines means more people hear the special. It does not mean more people get answered.
 
-Each restaurant is capped at 50 calls at once by default, and the server at 100, so a robocall flood cannot run up a bill. Raise them in Central Command and `MAX_CALLS`.
+Each restaurant is capped at 50 calls at once by default, and the server at 100, so a robocall flood cannot run up a bill. Raise them under Contact and notes, and with `MAX_CALLS`.
 
 ## AI voice versus AI conversation
 | | Cost per call | In V0.3 |

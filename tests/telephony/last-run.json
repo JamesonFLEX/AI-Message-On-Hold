@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-28T01:31:33.793Z",
-  "passed": 40,
+  "at": "2026-12-28T02:06:00.800Z",
+  "passed": 42,
   "failed": 0,
   "results": [
     {
@@ -11,17 +11,17 @@
     {
       "name": "Three simultaneous callers, one number: two go to separate devices, third waits on hold audio",
       "pass": true,
-      "note": "picked up within 0 ms of each other, hold audio match 95.5%"
+      "note": "picked up within 1 ms of each other, hold audio match 95.5%"
     },
     {
       "name": "Hold, resume and mute",
       "pass": true,
-      "note": "sound within 241 ms of answering, hold audio match 96.4%"
+      "note": "sound within 161 ms of answering, hold audio match 96.5%"
     },
     {
       "name": "Answer speed over 12 calls",
       "pass": true,
-      "note": "sound in 294 ms typical, 384 ms slowest"
+      "note": "sound in 365 ms typical, 378 ms slowest"
     },
     {
       "name": "Pass sends the call to the next employee",
@@ -86,7 +86,17 @@
     {
       "name": "Typing a new script: the next caller hears it on hold, the other store does not change",
       "pass": true,
-      "note": "new recording on the phones 0.9 sec after saving, draft voice"
+      "note": "new recording on the phones 1.0 sec after saving, draft voice"
+    },
+    {
+      "name": "Owner in a real browser: add a business and stores, apply a script to all, a caller hears it, history shows it",
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "Apply to all 100 stores of one business",
+      "pass": true,
+      "note": "all 100 on the phones in 1.0 sec, draft voice"
     },
     {
       "name": "Restaurants are isolated: calls, live state, API and SIP logins",
@@ -201,7 +211,7 @@
     {
       "name": "Load: 150 callers on hold at once while a real conversation continues",
       "pass": true,
-      "note": "149/150 clean, Asterisk used 39% of one CPU core and 86 MB"
+      "note": "150/150 clean, Asterisk used 42% of one CPU core and 86 MB"
     }
   ]
 }

@@ -21,6 +21,17 @@ Changes are written to an activity log that owners can read. Caller numbers and 
 - [ ] Watch [Asterisk security advisories](https://github.com/asterisk/asterisk/security/advisories) and rebuild when one lands.
 - [ ] Two-factor sign-in for admins is **not built yet**. Use a long unique password.
 
+## Launch checklist
+| Item | Status |
+|---|---|
+| Privacy, terms, refunds, cookies | Written as drafts on one page, linked at sign-in and on the home screen. **Needs legal review, and your real refund terms** |
+| Cookie consent | The app has one sign-in cookie. The demo asks before loading analytics, and none is turned on |
+| Erase a customer, delete a store or business | Built. Deleting asks you to type the name. Copies can remain in backups for up to 14 nights |
+| Only needed data, no hidden fees, no fake reviews, no unsupported claims | Checked. The demo uses made-up businesses and says so |
+| Contrast, keyboard use, labels | Built in. Not audited by an outside tester |
+| Unsubscribe link | The app sends no email |
+| Children | Terms say 18 and older. The app is for businesses |
+
 ## Legal items to take to a telecom attorney
 This is research, not legal advice.
 

@@ -19,7 +19,7 @@ export const cfg = {
   aiSipUri: /^sips?:[\w.+-]+@[\w.:-]+(;transport=(tls|tcp|udp))?$/.test(e.AI_SIP_URI || '') ? e.AI_SIP_URI : '',
   turn: { host: e.TURN_HOST || '', secret: e.TURN_SECRET || '' },
   vapid: { pub: e.VAPID_PUBLIC || '', priv: e.VAPID_PRIVATE || '', contact: e.VAPID_CONTACT || '' },
-  eleven: { key: e.ELEVENLABS_API_KEY || '', voice: e.ELEVENLABS_VOICE_ID || '', monthlyChars: +(e.TTS_MONTHLY_CHARS || 5000) },
+  eleven: { key: e.ELEVENLABS_API_KEY || '', voice: e.ELEVENLABS_VOICE_ID || '', voices: Object.fromEntries((e.ELEVENLABS_VOICES || '').split(',').map(x => x.split(':').map(y => y.trim())).filter(x => x[0] && x[1])), monthlyChars: +(e.TTS_MONTHLY_CHARS || 5000) },
   stripe: { key: e.STRIPE_SECRET_KEY || '', webhook: e.STRIPE_WEBHOOK_SECRET || '', price: e.STRIPE_PRICE_ID || '' },
   alertUrl: e.ALERT_WEBHOOK_URL || '',
   callDays: +(e.RETAIN_CALL_DAYS || 180), auditDays: +(e.RETAIN_AUDIT_DAYS || 365),

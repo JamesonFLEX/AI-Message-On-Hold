@@ -7,7 +7,7 @@ const pre = process.env.AST_PREFIX || '';
 export const work = path.join(import.meta.dirname, '.work');
 export const ORIGIN = 'http://localhost:3100';
 export const env = {
-  ...process.env, NODE_NO_WARNINGS: '1', DATA_DIR: work + '/data', PORT: '3100', PUBLIC_ORIGIN: ORIGIN, SIP_HOST: 'localhost', APP_SECRET: 'lab-secret-lab-secret-lab-secret-0123', CRM_KEY: 'lab-crm-key-0123456789',
+  ...process.env, NODE_NO_WARNINGS: '1', DATA_DIR: work + '/data', PORT: '3100', PUBLIC_ORIGIN: ORIGIN, SIP_HOST: 'localhost', APP_SECRET: 'lab-secret-lab-secret-lab-secret-0123',
   AMI_SECRET: 'lab-ami-secret-0123456789abcdef', AMI_PORT: '5138', AST_WS_PORT: '8188', MAX_CALLS: process.env.LAB_MAX_CALLS || '100', STRIPE_WEBHOOK_SECRET: 'whsec_lab', SITE_TEST: '1', AI_WEBHOOK_KEY: 'lab-ai-key-0123456789abcdef', AI_SIP_URI: 'sip:+19165550999@127.0.0.4:5970', AI_MAX_CALLS: '2', CARRIER_USER: 'labuser', CARRIER_PASS: 'lab;pass-9',  ORDER_CALL_WAITS: '1,3,3',
   PBX_GEN_DIR: work + '/data/pbx', MOH_DIR: work + '/data/moh', PROMPT_DIR: work + '/data/prompts',
   CARRIER_PROTO: 'udp', CARRIER_PORT: '5160', CARRIER_MATCH: '127.0.0.2', CARRIER_CONTACT: 'sip:127.0.0.2:5999', RTP_START: '20000', RTP_END: '22999',

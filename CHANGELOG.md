@@ -1,4 +1,13 @@
 # Version history
+## 0.8.0 (December 27, 2026)
+**New:** rebuilt around one path. Businesses, then a business's stores, then the store's script. Saving asks: this store only, or all stores in this business. History in each business folder with date, time, person, and the words before and after. Contacts and notes for businesses and stores. Spreadsheet import with scripts. A choice of voice per business. Download the finished message. Erase a customer, delete a store or business. Privacy and terms page (draft).
+
+**Look:** new light design that turns soft dark with the phone's setting. One hue, one corner radius, three text sizes, initials instead of empty pictures.
+
+**Faster:** stores with the same message share one finished recording. 100 stores updated in about one second in the lab.
+
+**Removed:** the Quickbase and CRM connection, and the separate Voiceover Hub screen.
+
 ## 0.7.0 (December 27, 2026)
 **New:** change a script by typing. Find the store, edit the words, tap **Update the phones now**. The message is recorded again and new callers hear it within seconds. Works for one store, or for every store sent together from the hub. Undo keeps the last five versions. A change is refused if the script's price does not match the price Susan charges.
 

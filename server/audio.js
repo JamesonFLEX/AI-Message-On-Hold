@@ -40,7 +40,8 @@ export async function speak(text, tenantId) {
   }
   const month = new Date().toISOString().slice(0, 7), used = get('SELECT chars FROM tts_usage WHERE tenant_id=? AND month=?', tenantId, month)?.chars || 0;
   if (used + text.length > cfg.eleven.monthlyChars) throw bad(`This restaurant has used its ${cfg.eleven.monthlyChars} AI voice characters for the month. Upload or record a voiceover instead.`);
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.eleven.voice)}?output_format=mp3_44100_128`, {
+  const pick = get('SELECT b.voice v FROM tenants t JOIN businesses b ON b.id=t.business_id WHERE t.id=?', tenantId)?.v;
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.eleven.voices[pick] || cfg.eleven.voice)}?output_format=mp3_44100_128`, {
     method: 'POST', headers: { 'xi-api-key': cfg.eleven.key, 'content-type': 'application/json' }, body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2' }), signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw Object.assign(Error(`The AI voice service returned an error (${r.status}).`), { status: 502 });
   run('INSERT INTO tts_usage VALUES (?,?,?) ON CONFLICT DO UPDATE SET chars=chars+excluded.chars', tenantId, month, text.length);
@@ -84,11 +85,16 @@ export function liveAudio(t, day = localDay(t.timezone)) {
 const locks = new Map();
 // Builds and publishes the audio callers actually hear. Runs after every change and every minute for scheduled dates.
 // It does nothing when the right audio is already on the phone line.
-export function syncAudio(tenantId, force = false) {
-  const p = (locks.get(tenantId) || Promise.resolve()).catch(() => {}).then(() => doSync(tenantId, force));
+export function syncAudio(tenantId, force = false, reload = true) {
+  const p = (locks.get(tenantId) || Promise.resolve()).catch(() => {}).then(() => doSync(tenantId, force, reload));
   locks.set(tenantId, p); return p;
 }
-async function doSync(id, force) {
+// Publishes to many stores with one reload at the end. Stores with the same message share the finished mix, so 100 stores take seconds.
+export async function syncMany(ids) {
+  const failed = []; let any = false; for (const id of ids) await syncAudio(id, false, false).then(x => any ||= x, () => failed.push(id));
+  if (any) await applyConfig(['res_musiconhold.so']).catch(e => console.error('hold audio reload', e.message)); return failed;
+}
+async function doSync(id, force, reload = true) {
   const t = get("SELECT * FROM tenants WHERE id=? AND status!='suspended'", id); if (!t) return false;
   const a = liveAudio(t), key = x => x ? x.file : 'default';
   const sig = crypto.createHash('sha256').update(JSON.stringify([2, ...['greeting', 'closed', 'overflow', 'music'].map(k => key(a[k])), a.answer.map(key), a.hold.map(key), t.answer_mode, t.gap_before, t.gap_between, t.gap_after, t.music_vol, t.voice_vol, t.duck])).digest('hex').slice(0, 16);
@@ -96,19 +102,28 @@ async function doSync(id, force) {
   if (!force && t.audio_sig === sig && fs.existsSync(loop) && fs.existsSync(path.join(pd, 'answer.wav'))) return false;
   await fsp.mkdir(md, { recursive: true }); await fsp.mkdir(pd, { recursive: true });
   try {
+    const peer = !force && get("SELECT id,audio_seconds s FROM tenants WHERE audio_sig=? AND id!=? AND status!='suspended' LIMIT 1", sig, id);
+    let secs = 0; if (peer) try {
+      const pm = path.join(cfg.mohDir, `t${peer.id}`, `hold-${sig}.wav`), pp = path.join(cfg.promptDir, `t${peer.id}`), tmp = '.' + sig;
+      await fsp.copyFile(pm, loop + '.new'); for (const k of ['answer', 'closed', 'overflow']) await fsp.copyFile(path.join(pp, k + '.wav'), path.join(pd, k + tmp));
+      if (get('SELECT audio_sig s FROM tenants WHERE id=?', peer.id)?.s === sig) { for (const k of ['answer', 'closed', 'overflow']) await fsp.rename(path.join(pd, k + tmp), path.join(pd, k + '.wav')); await fsp.rename(loop + '.new', loop); secs = peer.s; }
+      else { await fsp.rm(loop + '.new', { force: true }); for (const k of ['answer', 'closed', 'overflow']) await fsp.rm(path.join(pd, k + tmp), { force: true }); }
+    } catch { secs = 0; }
+    if (!secs) {
     const mixOpts = { musicVol: t.music_vol, voiceVol: t.voice_vol, duck: t.duck }, music = a.music || await def('music');
-    const tmp = path.join(cfg.assetDir, `sync-${id}-`), secs = await mix({ music, voices: a.hold, before: t.gap_before, between: t.gap_between, after: t.gap_after, ...mixOpts }, tmp + 'hold.wav');
+    const tmp = path.join(cfg.assetDir, `sync-${id}-`); secs = await mix({ music, voices: a.hold, before: t.gap_before, between: t.gap_between, after: t.gap_after, ...mixOpts }, tmp + 'hold.wav');
     await mix({ music: null, voices: [a.greeting || await def('greeting'), ...a.answer], before: 0.1, between: 0.6, after: 0.3, ...mixOpts }, tmp + 'answer.wav');
     for (const k of ['closed', 'overflow']) await mix({ music: null, voices: [a[k] || await def(k)], before: 0.1, between: 0, after: 0.2, ...mixOpts }, tmp + k + '.wav');
     const put = async (from, to) => { await fsp.copyFile(from, to + '.new'); await fsp.rename(to + '.new', to); await fsp.rm(from); };
     for (const k of ['answer', 'closed', 'overflow']) await put(tmp + k + '.wav', path.join(pd, k + '.wav'));
     await put(tmp + 'hold.wav', loop);
+    }
     // Callers already listening keep their open file; new callers get the new one.
     for (const f of await fsp.readdir(md)) if (path.join(md, f) !== loop) await fsp.rm(path.join(md, f), { force: true });
     run('UPDATE tenants SET audio_sig=?, audio_at=?, audio_seconds=?, audio_error=NULL WHERE id=?', sig, Date.now(), secs, id);
     audit({ tenantId: id }, 'audio.live', `${a.hold.length} on hold, ${a.answer.length} at answer`);
   } catch (e) { run('UPDATE tenants SET audio_error=? WHERE id=?', String(e.message).slice(0, 200), id); throw e; }
-  await applyConfig(['res_musiconhold.so']).catch(e => console.error('hold audio reload', e.message));
+  if (reload) await applyConfig(['res_musiconhold.so']).catch(e => console.error('hold audio reload', e.message));
   return true;
 }
 export async function syncAll() { for (const t of all("SELECT id FROM tenants WHERE status!='suspended'")) await syncAudio(t.id).catch(e => console.error('audio', t.id, e.message)); }

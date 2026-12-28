@@ -1,11 +1,11 @@
-# AI Message On Hold 0.3.0
+# AI Message On Hold
 Cloud phone system for restaurants. Callers hear current specials instead of silence, employees answer from any phone, tablet or computer, and every location is updated from one screen.
 
 **Status:** the phone system works end to end in a test lab with real SIP calls and real browsers. It has not yet carried a call from the public phone network. That needs a server, a domain and a Telnyx number. See [guides/TEST-REPORT.md](guides/TEST-REPORT.md).
 
 ## What it does
-- **Central Command:** a tile for every restaurant with its live specials, calls and staff. New restaurants arrive from your CRM, a CSV or the Add form.
-- **Voiceover Hub:** upload, record or type a script once, then send it to all restaurants, a group or hand-picked stores. Set start and end dates. End it everywhere with one tap.
+- **Businesses:** each business is a folder of its stores. Contacts, notes and a dated history of every change live inside it. This is the CRM.
+- **Scripts:** type the new words and save, for one store or every store in that business. The app records the voice, puts the hold music behind it and publishes it. Undo is one tap.
 - **AI voice that answers:** per restaurant, either on every call first, or only when staff are busy.
 - **Live queue:** one number, many callers at once, next free employee rings. Answer, pass, hold, mute, end, caller ID, wait times, abandoned calls.
 - **Safety nets:** busy and closed messages, holidays, line limits. If an employee's phone dies mid-call, the caller goes to the front of the line and rings someone else.
@@ -21,7 +21,7 @@ Cloud phone system for restaurants. Callers hear current specials instead of sil
 | Know what it costs | [guides/COSTS.md](guides/COSTS.md) |
 | See what passed and what is untested | [guides/TEST-REPORT.md](guides/TEST-REPORT.md) |
 | Set up Susan, the AI that takes orders | [guides/SUSAN.md](guides/SUSAN.md) |
-| Connect a CRM | [guides/CRM.md](guides/CRM.md) |
+| Move your customer list in | [guides/MOVE-YOUR-LIST.md](guides/MOVE-YOUR-LIST.md) |
 | Security, privacy and legal checklist | [guides/SECURITY.md](guides/SECURITY.md) |
 | Fix a problem | [guides/TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) |
 
@@ -38,7 +38,7 @@ Calls keep flowing if the web app restarts: routing, hours, and hold audio all r
 ## Develop
 ```
 npm ci && npm run build
-npm test                         # security, roles, billing, CRM, uploads
+npm test                         # security, roles, billing, scripts, history, import
 AST_PREFIX=/usr npm run test:telephony   # real calls; needs Asterisk 22, ffmpeg, espeak-ng, Playwright
 npm run demo                     # rebuild docs/
 ```
