@@ -14,4 +14,6 @@ async function wake(tenant) {
       .catch(e => { if (e.statusCode === 404 || e.statusCode === 410) run('DELETE FROM push_subs WHERE endpoint=?', s.endpoint); });
   }
 }
+async function tell(tenant, title, body) { if (!pushReady) return; for (const s of all('SELECT p.* FROM push_subs p JOIN users u ON u.id=p.user_id WHERE u.tenant_id=? AND u.active=1', tenant)) webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ title, body, tag: 'order' }), { TTL: 600, urgency: 'high' }).catch(e => { if (e.statusCode === 404 || e.statusCode === 410) run('DELETE FROM push_subs WHERE endpoint=?', s.endpoint); }); }
+bus.on('order', t => tell(t, 'New order', 'Tap to see it.')); bus.on('order-unheard', t => tell(t, 'Order not confirmed', 'Nobody picked up the store phone. Tap to see the order.'));
 bus.on('waiting', wake); bus.on('unreachable', wake);

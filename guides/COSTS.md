@@ -27,6 +27,9 @@ Per restaurant per month at the proposed **2,000 included minutes**, with 10 res
 
 2,000 minutes is about 65 minutes a day. Overage is set to 2 cents a minute, over six times cost. Both can be changed per restaurant in Central Command. Overage is calculated and shown but **never charged automatically**. Do not advertise "unlimited".
 
+## Ringing the store's regular phone
+Calls out cost about half a cent a minute at Telnyx's listed $0.005. A 45 second order readout is under half a cent. A transferred customer uses two lines at once, about $0.0082 a minute together. At 50 orders a day read aloud, plan on roughly $6 to $8 a month per store.
+
 ## How many lines?
 The phone company side is effectively unlimited: Telnyx lists unlimited concurrent inbound calls at no charge on per-minute billing. The real limits are:
 

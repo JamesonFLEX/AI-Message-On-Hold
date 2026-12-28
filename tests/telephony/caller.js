@@ -51,11 +51,15 @@ export class FakeAgent {
   async msg(t, r) {
     const g = k => new RegExp(`^${k}:\\s*(.*)$`, 'mi').exec(t)?.[1]?.trim(), m = t.split(' ')[0], id = g('Call-ID'); let c = this.calls.find(c => c.id === id); if (m.startsWith('SIP/2.0')) { if (c) c.last = +t.slice(8, 11); return; }
     const res = (code, x = '', b = '') => this.s.send(`SIP/2.0 ${code}\r\n${t.split('\r\n').filter(l => /^(Via|From|Call-ID|CSeq|Record-Route):/i.test(l)).join('\r\n')}\r\nTo: ${g('To')}${/tag=/.test(g('To')) ? '' : ';tag=ag' + id.slice(0, 6)}\r\nContact: <sip:susan@${this.ip}:${this.port}>\r\n${x}Content-Length: ${b.length}\r\n\r\n${b}`, r.port, r.address);
+    if (m === 'ACK' && !c) return;
     if (m === 'INVITE' && !c) {
-      if (this.mode === 'busy') return res('486 Busy Here'); if (this.mode === 'silent') return;
-      c = new Caller({ tone: this.tone, ip: this.ip }); Object.assign(c, { id, r, from: g('To'), callId: g('X-CALL-ID'), peer: g('From'), target: /<([^>]+)>/.exec(g('Contact'))[1] }); c.rtp = await bind(this.ip); c.rtp.on('message', p => { if ((p[1] & 127) === 0) { const a = new Int16Array(p.length - 12); for (let i = 12; i < p.length; i++) a[i - 12] = lin[p[i]]; c.heard.push(a); } }); this.calls.push(c);
-      const ip = /c=IN IP4 (\S+)/.exec(t)[1]; c.host = ip; c.startRtp(+/m=audio (\d+)/.exec(t)[1]); res('200 OK', 'Content-Type: application/sdp\r\n', `v=0\r\no=a 1 1 IN IP4 ${this.ip}\r\ns=-\r\nc=IN IP4 ${this.ip}\r\nt=0 0\r\nm=audio ${c.rtp.address().port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n`); return; }
-    if (m === 'INVITE') return; if (m === 'BYE') { res('200 OK'); c?.stop?.(); if (c) { c.ended = true; clearInterval(c.rtpT); } return; } if (m === 'OPTIONS' || m === 'NOTIFY') return res('200 OK');
+      if (this.auth) { // like the real carrier, refuse a call that is not signed
+        const a = Object.fromEntries([...(g('Proxy-Authorization') || '').matchAll(/(\w+)="?([^",]+)"?/g)].map(x => [x[1], x[2]])), H = v => crypto.createHash('md5').update(v).digest('hex'), h1 = H(`${this.auth.user}:lab:${this.auth.pass}`), h2 = H(`INVITE:${a.uri}`), want = a.qop ? H([h1, a.nonce, a.nc, a.cnonce, a.qop, h2].join(':')) : H(`${h1}:${a.nonce}:${h2}`);
+        if (!a.response || a.response !== want || a.username !== this.auth.user) { this.refused = (this.refused || 0) + 1; return res('407 Proxy Authentication Required', 'Proxy-Authenticate: Digest realm="lab", nonce="abc123", algorithm=MD5, qop="auth"\r\n'); } this.signed = (this.signed || 0) + 1; }
+      if (this.mode === 'busy') return res('486 Busy Here'); if (this.mode === 'silent') return; this.rings = (this.rings || 0) + 1; if (this.mode === 'ring') { this.ringing = res; return res('180 Ringing'); } if (this.mode === 'loop') { this.loop?.(g('From')); return res('486 Busy Here'); }
+      c = new Caller({ tone: this.tone, ip: this.ip }); Object.assign(c, { id, r, from: g('To'), callId: g('X-CALL-ID'), peer: g('From'), uri: t.split(' ')[1], target: /<([^>]+)>/.exec(g('Contact'))[1] }); c.rtp = await bind(this.ip); c.rtp.on('message', p => { if ((p[1] & 127) === 0) { const a = new Int16Array(p.length - 12); for (let i = 12; i < p.length; i++) a[i - 12] = lin[p[i]]; c.heard.push(a); } }); this.calls.push(c);
+      const ip = /c=IN IP4 (\S+)/.exec(t)[1]; c.host = ip; c.startRtp(+/m=audio (\d+)/.exec(t)[1]); res('200 OK', 'Content-Type: application/sdp\r\n', `v=0\r\no=a 1 1 IN IP4 ${this.ip}\r\ns=-\r\nc=IN IP4 ${this.ip}\r\nt=0 0\r\nm=audio ${c.rtp.address().port} RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\n`); return; }
+    if (m === 'CANCEL') { res('200 OK'); this.ringing?.('487 Request Terminated'); return; } if (m === 'INVITE') return; if (m === 'BYE') { res('200 OK'); c?.stop?.(); if (c) { c.ended = true; clearInterval(c.rtpT); } return; } if (m === 'OPTIONS' || m === 'NOTIFY') return res('200 OK');
   }
   req(c, m, x = '') { c.n = (c.n || 0) + 1; this.s.send(`${m} ${c.target} SIP/2.0\r\nVia: SIP/2.0/UDP ${this.ip}:${this.port};branch=z9hG4bK${crypto.randomBytes(6).toString('hex')};rport\r\nMax-Forwards: 70\r\nFrom: ${c.from};tag=ag${c.id.slice(0, 6)}\r\nTo: ${c.peer}\r\nCall-ID: ${c.id}\r\nCSeq: ${c.n} ${m}\r\nContact: <sip:susan@${this.ip}:${this.port}>\r\n${x}Content-Length: 0\r\n\r\n`, c.r.port, c.r.address); }
   refer(c, to) { this.req(c, 'REFER', `Refer-To: <sip:${to}@localhost>\r\n`); } bye(c) { this.req(c, 'BYE'); c.ended = true; clearInterval(c.rtpT); } vanish(c) { c.ended = true; clearInterval(c.rtpT); }
@@ -69,8 +73,14 @@ export function tone(s, f) {
 export const rms = s => Math.sqrt(s.reduce((a, v) => a + v * v, 0) / (s.length || 1));
 // Best normalized correlation of a 1.2 s snippet against a reference recording. 1 is identical audio.
 export function match(snip, ref) {
-  if (snip.length < 9000) return 0; const n = Math.min(9600, snip.length), x = snip.subarray(snip.length - n); let ex = 0; for (const v of x) ex += v * v; if (ex < n * 100) return 0; let best = 0, er = 0; for (let i = 0; i < n; i++) er += ref[i] * ref[i];
-  for (let o = 0; o + n < ref.length; o++) { if (er > 0) { let d = 0; for (let i = 0; i < n; i += 4) d += x[i] * ref[o + i]; const c = 4 * d / Math.sqrt(ex * er); if (c > best) best = c; } er += ref[o + n] ** 2 - ref[o] ** 2; }
+  // Finds the last 1.2 seconds heard inside a recording. A short window finds candidates, the full window confirms them.
+  const n = Math.min(9600, snip.length), k = 2000; if (snip.length < 9000) return 0; const x = snip.subarray(snip.length - n), y = x.subarray(n - k); let ex = 0, ey = 0; for (const v of x) ex += v * v; for (const v of y) ey += v * v; if (ex < n * 100 || ey < k * 100) return 0;
+  let best = 0, er = 0; for (let i = 0; i < k; i++) er += ref[n - k + i] ** 2;
+  for (let o = 0; o + n < ref.length; o++) {
+    const q = o + n - k; if (er > k * 25) { let d = 0; for (let i = 0; i < k; i += 5) d += y[i] * ref[q + i];
+      if (5 * d > .7 * Math.sqrt(ey * er)) { let f = 0, e = 0; for (let i = 0; i < n; i++) { f += x[i] * ref[o + i]; e += ref[o + i] ** 2; } const c = f / Math.sqrt(ex * e); if (c > best) best = c; if (best > .95) return best; } }
+    er += ref[q + k] ** 2 - ref[q] ** 2;
+  }
   return best;
 }
 export const wav = b => { let o = 12; while (b.toString('ascii', o, o + 4) !== 'data') o += 8 + b.readUInt32LE(o + 4); const n = b.readUInt32LE(o + 4); return new Int16Array(b.buffer.slice(b.byteOffset + o + 8, b.byteOffset + o + 8 + (n - n % 2))); };

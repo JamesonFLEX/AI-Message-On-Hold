@@ -16,10 +16,11 @@ This creates every secret, locks the firewall, gets the HTTPS certificate, build
 
 ## 3. Telnyx
 - [ ] Create an account and add a small prepaid balance. Turn on two-factor sign-in.
-- [ ] Set a low daily spend limit, and leave outbound calling with no outbound voice profile. This system never places calls.
+- [ ] Set a low daily spend limit, and allow calls to the United States only. If every restaurant uses the app on a tablet, skip the outbound step below.
 - [ ] Buy one local number in the area code you want.
 - [ ] SIP Trunking, new connection, type **FQDN**. Add `phones.yourdomain.com`, port **5061**.
 - [ ] Inbound: transport **TLS**, encrypted media **SRTP**, codec **G711U**, number format **+E.164**.
+- [ ] Outbound, needed to ring a store's regular phone: create an **Outbound Voice Profile** limited to the United States with a small daily spend limit, and attach it to this connection. Set outbound authentication to **Credentials**, choose a username and password, and put them in `.env` on the server as `CARRIER_USER` and `CARRIER_PASS`. Then `docker compose -f deploy/docker-compose.yml up -d`.
 - [ ] Assign the number to that connection.
 - [ ] Outage fallback: on the number, set call forwarding **on failure** to a phone someone answers. This works even if this server is completely down.
 
@@ -27,6 +28,8 @@ This creates every secret, locks the firewall, gets the HTTPS certificate, build
 - [ ] Central Command, Add a restaurant, enter the Telnyx number, then **Turn on phone line**.
 - [ ] Voiceovers: upload or script a special. Set hours in Settings.
 - [ ] Team: add two employees, send each their link.
+
+No tablet? Skip step 5 and follow [NO-HARDWARE.md](NO-HARDWARE.md).
 
 ## 5. Employee phones
 - [ ] Open the link, choose a password, tap **Go available for calls**, allow the microphone and notifications.

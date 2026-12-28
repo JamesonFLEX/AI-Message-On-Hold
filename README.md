@@ -16,6 +16,7 @@ Cloud phone system for restaurants. Callers hear current specials instead of sil
 |---|---|
 | Click through it now | [Live demo](https://jamesonflex.github.io/AI-Message-On-Hold/) (simulated calls) |
 | Put it on a real phone number | [guides/GO-LIVE.md](guides/GO-LIVE.md) |
+| Run a restaurant with no tablet | [guides/NO-HARDWARE.md](guides/NO-HARDWARE.md) |
 | Know what it costs | [guides/COSTS.md](guides/COSTS.md) |
 | See what passed and what is untested | [guides/TEST-REPORT.md](guides/TEST-REPORT.md) |
 | Set up Susan, the AI that takes orders | [guides/SUSAN.md](guides/SUSAN.md) |

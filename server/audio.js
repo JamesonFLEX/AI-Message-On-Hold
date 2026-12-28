@@ -46,6 +46,11 @@ export async function speak(text, tenantId) {
   run('INSERT INTO tts_usage VALUES (?,?,?) ON CONFLICT DO UPDATE SET chars=chars+excluded.chars', tenantId, month, text.length);
   return Buffer.from(await r.arrayBuffer());
 }
+// Short spoken lines for staff, made on this server at no cost. Text goes in through stdin, never as part of a command.
+export async function readout(text, out) {
+  const tmp = path.join(cfg.assetDir, newFile('.say.wav')); const p = ex('espeak-ng', ['-v', 'en-us', '-s', '145', '-g', '4', '-w', tmp, '--stdin'], { timeout: 30000 }); p.child.stdin.end(String(text).replace(/[<>&]/g, ' ')); await p;
+  try { await ff(['-i', tmp, '-af', PHONE, '-ar', '8000', '-ac', '1', '-c:a', 'pcm_s16le', '-f', 'wav', out + '.new']); await fsp.rename(out + '.new', out); } finally { fs.rmSync(tmp, { force: true }); }
+}
 const PHONE = 'highpass=f=180,lowpass=f=3400,alimiter=limit=0.8:level=false,aresample=8000';
 // Music bed that loops under the messages and dips smoothly while each one plays.
 export async function mix({ music, voices, before, between, after, musicVol, voiceVol, duck }, out) {

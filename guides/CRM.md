@@ -15,6 +15,8 @@ Needs the phone server running first (GO-LIVE.md). GitHub Pages only hosts the d
   "group_tag": "[Brand]",
   "contact_name": "[Contact Name]",
   "contact_phone": "[Phone]",
+  "public_phone": "[Number customers call]",
+  "staff_phone": "[Phone the team answers]",
   "contact_email": "[Email]",
   "address": "[Address]"
 }
