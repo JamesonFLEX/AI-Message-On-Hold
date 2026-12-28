@@ -112,4 +112,4 @@ async function doSync(id, force) {
   return true;
 }
 export async function syncAll() { for (const t of all("SELECT id FROM tenants WHERE status!='suspended'")) await syncAudio(t.id).catch(e => console.error('audio', t.id, e.message)); }
-export function dropFile(file) { if (!Object.values(DEFAULTS).includes(file) && !get('SELECT 1 FROM audio_assets WHERE file=? LIMIT 1', file)) fs.rmSync(assetPath(file), { force: true }); }
+export function dropFile(file) { if (!Object.values(DEFAULTS).includes(file) && !get('SELECT 1 FROM audio_assets WHERE file=? UNION ALL SELECT 1 FROM audio_versions WHERE file=? LIMIT 1', file, file)) fs.rmSync(assetPath(file), { force: true }); }

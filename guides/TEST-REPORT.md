@@ -1,17 +1,17 @@
-# Test report, version 0.6.0
+# Test report, version 0.7.0
 December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machine.
 
 **How it was tested:** real SIP callers with real two-way G.711 audio called a real Asterisk server. Real browsers answered over encrypted WebRTC. Each caller and employee had a unique tone, so the tests prove exactly who heard whom. "Match" compares what the caller heard to the published file.
 
 **What that does not prove:** no call came from the public phone network, and no physical phone was used.
 
-## Passed: phone system (39 of 39)
+## Passed: phone system (40 of 40)
 | Test | Result | Detail |
 |---|---|---|
 | Setup: Asterisk, app, two restaurants, three employee devices | Pass | Asterisk 22.12.0 |
-| Three simultaneous callers, one number: two go to separate devices, third waits on hold audio | Pass | picked up within 2 ms of each other, hold audio match 95.5% |
-| Hold, resume and mute | Pass | sound within 160 ms of answering, hold audio match 96.4% |
-| Answer speed over 12 calls | Pass | sound in 285 ms typical, 370 ms slowest |
+| Three simultaneous callers, one number: two go to separate devices, third waits on hold audio | Pass | picked up within 0 ms of each other, hold audio match 95.5% |
+| Hold, resume and mute | Pass | sound within 241 ms of answering, hold audio match 96.4% |
+| Answer speed over 12 calls | Pass | sound in 294 ms typical, 384 ms slowest |
 | Pass sends the call to the next employee | Pass |  |
 | Caller hangs up while waiting: logged as abandoned, phone stops ringing | Pass |  |
 | Pressing a key skips the opening message | Pass | rang 82 ms after the key |
@@ -24,17 +24,18 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | Hub: one upload goes live on two restaurants, at answer and on hold | Pass | hold loop 15.0 sec |
 | Ending the special in the hub removes it everywhere | Pass |  |
 | Changing audio while a caller is on hold does not drop or silence the caller | Pass |  |
+| Typing a new script: the next caller hears it on hold, the other store does not change | Pass | new recording on the phones 0.9 sec after saving, draft voice |
 | Restaurants are isolated: calls, live state, API and SIP logins | Pass |  |
 | Unknown numbers and outbound calls are refused | Pass | outbound refused with 403 |
 | Line limit: extra caller gets a busy signal instead of being billed | Pass |  |
 | Employee signaling drops mid-call: audio continues, phone reconnects, hang up still works | Pass | survived a full web app restart |
-| Employee phone dies mid-call: caller returns to the front and reaches someone else | Pass | reached a coworker after 13.5 sec |
+| Employee phone dies mid-call: caller returns to the front and reaches someone else | Pass | reached a coworker after 12.5 sec |
 | Second device takes over the same employee | Pass |  |
 | Turning off an employee cuts access and their phone at once | Pass |  |
-| Phone server crash: app reports it, devices reconnect, next call works | Pass | phones back 2.0 sec after restart |
-| Susan answers first, knows the right restaurant, takes a full order to pay at pickup | Pass | Susan connected in 80 ms, order on both screens |
+| Phone server crash: app reports it, devices reconnect, next call works | Pass | phones back 2.1 sec after restart |
+| Susan answers first, knows the right restaurant, takes a full order to pay at pickup | Pass | Susan connected in 81 ms, order on both screens |
 | Susan hands the caller to a team member to pay, with the order on their screen | Pass |  |
-| Susan busy, silent, or lost mid-call: the caller always lands with the specials and the team | Pass | recovered 16 sec after Susan vanished |
+| Susan busy, silent, or lost mid-call: the caller always lands with the specials and the team | Pass | recovered 17 sec after Susan vanished |
 | More callers than AI lines: extras go straight to the specials and the team | Pass |  |
 | Caller hangs up mid-order: nothing is sent to the store | Pass |  |
 | AI minute cap turns Susan off instead of running up a bill | Pass |  |
@@ -45,15 +46,15 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | No tablet: staff phone that forwards back to us is caught instead of looping | Pass |  |
 | No tablet: two callers, one store phone: second waits on specials, then gets through | Pass |  |
 | Every call to a store phone is signed for the carrier; unsigned ones are refused | Pass |  |
-| Usage and billing math match the call log | Pass | 51 calls, 8 min |
-| Load: 150 callers on hold at once while a real conversation continues | Pass | 150/150 clean, Asterisk used 35% of one CPU core and 85 MB |
+| Usage and billing math match the call log | Pass | 52 calls, 8 min |
+| Load: 150 callers on hold at once while a real conversation continues | Pass | 149/150 clean, Asterisk used 39% of one CPU core and 86 MB |
 
 In the Susan tests a stand-in voice endpoint answered the calls and used the real order and transfer connections. It was not ElevenLabs. In the No tablet tests a simulated phone stood in for the store's phone: it answered, listened, pressed keys, ignored calls, and forwarded back to us.
 
 ## Passed: encrypted carrier connection
 A second Asterisk played the carrier using the production TLS and SRTP settings. Certificate verified, audio arrived intact, health check worked, and an unencrypted call was refused.
 
-## Passed: security and logic (29 of 29)
+## Passed: security and logic (30 of 30)
 Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, CRM connection including awkward Quickbase values, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, website reading (menus, hours, PDF, blocked private addresses), approval before use, order pricing, billing math, payment webhook signatures, path tricks.
 
 ## Susan's conversation (ElevenLabs simulated callers)
@@ -76,6 +77,7 @@ None in the final run. Earlier failures and their fixes are in CHANGELOG.md.
 | A real Quickbase webhook | Needs the live server. Tested with simulated Quickbase messages | CRM.md, last step |
 | Ringing a real store phone, real key presses, and forwarding from a real phone company | Needs the live server and number | NO-HARDWARE.md, Set it up |
 | Orders page on a real computer and phone browser | Tested in Chromium at phone and computer sizes only | Open it on each device |
+| Time to publish a changed script in Susan's ElevenLabs voice | Measured with the built-in draft voice only | Change one script after adding the keys |
 | ElevenLabs voice, Stripe checkout | No keys | Add keys, try one script and one test-mode payment |
 | Susan by phone through ElevenLabs, the live order tool, and the real transfer | Needs the public server | SUSAN.md, step 8 |
 | Reading real restaurant websites | Tested on a sample site and PDF only. Some sites hide menus in pictures or ordering apps | Try the first ten customers and check every price |

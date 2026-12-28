@@ -38,7 +38,7 @@ const R = (method, url, role, fn, o = {}) => routes.push({ method, re: new RegEx
 const T = { tenant: true };
 const mine = (table, c, id) => { const r = get(`SELECT * FROM ${table} WHERE id=? AND tenant_id=?`, +id, c.tenantId); need(r, 'Not found.', 404); return r; };
 const pubUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, ready: !!u.pass_hash, available: !!u.available });
-const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, price: a.price_cents == null ? '' : (a.price_cents / 100).toFixed(2), batch: a.batch, rights_note: a.rights_note, created_at: a.created_at,
+const pubAsset = (a, today) => ({ id: a.id, kind: a.kind, name: a.name, seconds: a.seconds, source: a.source, script: a.script, play_on: a.play_on, live: !!a.live, starts_on: a.starts_on, ends_on: a.ends_on, price: a.price_cents == null ? '' : (a.price_cents / 100).toFixed(2), batch: a.batch, can_undo: !!get('SELECT 1 FROM audio_versions WHERE asset_id=?', a.id), changed_at: get('SELECT MAX(replaced_at) t FROM audio_versions WHERE asset_id=?', a.id).t, rights_note: a.rights_note, created_at: a.created_at,
   state: !a.live ? 'off' : a.starts_on && a.starts_on > today ? 'scheduled' : a.ends_on && a.ends_on < today ? 'ended' : 'live' });
 
 // ---- Sign-in
@@ -155,7 +155,38 @@ R('PATCH', '/api/audio/:id', 'manager', async c => {
   run('UPDATE audio_assets SET name=?,play_on=?,starts_on=?,ends_on=?,price_cents=?,script=?,live=?,sort=? WHERE id=?', m.name, m.play_on, m.starts_on, m.ends_on, m.price_cents, 'script' in c.body ? str(c.body.script, 3000) : a.script, 'live' in c.body ? (c.body.live ? 1 : 0) : a.live, 'sort' in c.body ? int(c.body.sort, -1000, 1000) : a.sort, a.id);
   audit(c, 'voiceover.update', m.name); await Au.syncAudio(c.tenantId); return { ok: true };
 }, T);
-R('DELETE', '/api/audio/:id', 'manager', async c => { const a = mine('audio_assets', c, c.p.id); run('DELETE FROM audio_assets WHERE id=?', a.id); run('UPDATE tenants SET music_id=NULL WHERE id=? AND music_id=?', c.tenantId, a.id); Au.dropFile(a.file); audit(c, 'voiceover.delete', a.name); await Au.syncAudio(c.tenantId); return { ok: true }; }, T);
+// ---- Change the words, and the phones change. Used for one store, or for everything sent together from the hub.
+const dollars = t => [...String(t).matchAll(/\$\s?(\d[\d,]*)(\.\d\d)?(?!\d)/g)].map(m => Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')) * 100)), money = n => '$' + (n / 100).toFixed(2);
+const oldFiles = ids => all(`SELECT file FROM audio_versions WHERE asset_id IN (${ids.map(() => '?')})`, ...ids).map(v => v.file);
+async function rewrite(c, rows, ttsFor) {
+  const a = rows[0], text = str(c.body.script, 1500, 3), m = voiceMeta({ ...a, ...('name' in c.body ? { name: c.body.name } : {}), ...('price' in c.body ? { price: c.body.price } : {}), kind: a.kind }), said = dollars(text), named = dollars(m.name);
+  need(a.kind !== 'music', 'Music has no script.');
+  // Callers must never hear one price and be charged another by Susan.
+  if (said.length && m.price_cents != null) need(said.includes(m.price_cents), `The script says ${said.map(money).join(' and ')}, but Susan would still charge ${money(m.price_cents)}. Change the price too.`);
+  if (said.length && named.length) need(named.some(n => said.includes(n)), `The name still says ${named.map(money).join(' and ')}. Change the name to match the script.`);
+  if (text === a.script && /voice$/.test(a.source) && m.name === a.name && m.price_cents === a.price_cents) return { same: true };
+  const spoken = text !== a.script || !/voice$/.test(a.source), n = spoken ? await Au.ingest(await Au.speak(text, ttsFor), a.kind) : { file: a.file, seconds: a.seconds }, source = spoken ? (Au.ttsMode() === 'elevenlabs' ? 'ai voice' : 'draft voice') : a.source, drop = [];
+  tx(() => { for (const { id } of rows) { const x = get('SELECT * FROM audio_assets WHERE id=?', id); if (!x) continue;
+    run('INSERT INTO audio_versions (asset_id,name,script,file,seconds,source,price_cents,rights_note,rights_user,replaced_at,replaced_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, x.name, x.script, x.file, x.seconds, x.source, x.price_cents, x.rights_note, x.rights_user, Date.now(), c.user.id);
+    run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=? WHERE id=?', m.name, m.price_cents, text, n.file, n.seconds, source, spoken ? 'Generated in app from script' : x.rights_note, c.user.id, id);
+    for (const v of all('SELECT id,file FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT -1 OFFSET 5', id)) { run('DELETE FROM audio_versions WHERE id=?', v.id); drop.push(v.file); } } });
+  drop.forEach(Au.dropFile); return { name: m.name };
+}
+R('PUT', '/api/audio/:id/script', 'manager', async c => {
+  const a = mine('audio_assets', c, c.p.id), r = await rewrite(c, [a], c.tenantId); if (r.same) return { ok: true, same: true };
+  run('UPDATE audio_assets SET batch=NULL WHERE id=?', a.id); // from here on this store has its own wording
+  audit(c, 'script.change', r.name); await Au.syncAudio(c.tenantId); return { ok: true };
+}, T);
+R('POST', '/api/audio/:id/undo', 'manager', async c => {
+  const a = mine('audio_assets', c, c.p.id), v = get('SELECT * FROM audio_versions WHERE asset_id=? ORDER BY id DESC LIMIT 1', a.id); need(v, 'There is nothing to undo.');
+  tx(() => { run('UPDATE audio_assets SET name=?,price_cents=?,script=?,file=?,seconds=?,source=?,rights_note=?,rights_user=?,batch=NULL WHERE id=?', v.name, v.price_cents, v.script, v.file, v.seconds, v.source, v.rights_note, v.rights_user, a.id); run('DELETE FROM audio_versions WHERE id=?', v.id); });
+  Au.dropFile(a.file); audit(c, 'script.undo', v.name); await Au.syncAudio(c.tenantId); return { ok: true };
+}, T);
+R('PUT', '/api/admin/hub/:batch/script', 'admin', async c => {
+  const rows = all('SELECT * FROM audio_assets WHERE batch=? ORDER BY id', c.p.batch); need(rows.length, 'Not found.', 404); const r = await rewrite(c, rows, 0); if (r.same) return { sent: rows.length, same: true, failed: [] };
+  const failed = []; for (const x of rows) { audit({ ...c, tenantId: x.tenant_id }, 'script.hub', r.name); await Au.syncAudio(x.tenant_id).catch(() => failed.push(storeLabel(get('SELECT name,store_number FROM tenants WHERE id=?', x.tenant_id)))); } return { sent: rows.length - failed.length, failed };
+});
+R('DELETE', '/api/audio/:id', 'manager', async c => { const a = mine('audio_assets', c, c.p.id), old = oldFiles([a.id]); run('DELETE FROM audio_assets WHERE id=?', a.id); run('UPDATE tenants SET music_id=NULL WHERE id=? AND music_id=?', c.tenantId, a.id); [a.file, ...old].forEach(Au.dropFile); audit(c, 'voiceover.delete', a.name); await Au.syncAudio(c.tenantId); return { ok: true }; }, T);
 R('GET', '/api/audio/:id/file', 'manager', c => ({ sendFile: Au.assetPath(mine('audio_assets', c, c.p.id).file) }), T);
 R('GET', '/api/onair/:which', 'manager', c => { const t = get('SELECT * FROM tenants WHERE id=?', c.tenantId), w = pick(c.p.which, ['hold', 'answer', 'closed', 'overflow']); return { sendFile: w === 'hold' ? path.join(cfg.mohDir, `t${t.id}`, `hold-${t.audio_sig}.wav`) : path.join(cfg.promptDir, `t${t.id}`, w + '.wav') }; }, T);
 
@@ -214,14 +245,14 @@ R('POST', '/api/admin/hub', 'admin', async c => {
   const failed = []; for (const id of ids) await Au.syncAudio(id).catch(e => failed.push(get('SELECT name FROM tenants WHERE id=?', id).name));
   return { batch, sent: ids.length - failed.length, failed };
 }, { upload: true });
-R('GET', '/api/admin/hub', 'admin', () => all(`SELECT batch, MIN(id) id, name, kind, seconds, source, script, starts_on, ends_on, play_on, MAX(live) live, COUNT(*) n, GROUP_CONCAT(tenant_id) ids, created_at FROM audio_assets WHERE batch IS NOT NULL GROUP BY batch ORDER BY created_at DESC LIMIT 100`).map(b => ({ ...b, live: !!b.live, ids: b.ids.split(',').map(Number) })));
+R('GET', '/api/admin/hub', 'admin', () => all(`SELECT batch, MIN(id) id, name, kind, seconds, source, script, starts_on, ends_on, play_on, MAX(live) live, MAX(price_cents) price_cents, COUNT(*) n, GROUP_CONCAT(tenant_id) ids, created_at FROM audio_assets WHERE batch IS NOT NULL GROUP BY batch ORDER BY created_at DESC LIMIT 100`).map(b => ({ ...b, live: !!b.live, ids: b.ids.split(',').map(Number) })));
 R('GET', '/api/admin/hub/:batch/file', 'admin', c => { const a = get('SELECT file FROM audio_assets WHERE batch=?', c.p.batch); need(a, 'Not found.', 404); return { sendFile: Au.assetPath(a.file) }; });
 R('PATCH', '/api/admin/hub/:batch', 'admin', async c => {
   const rows = all('SELECT * FROM audio_assets WHERE batch=?', c.p.batch); need(rows.length, 'Not found.', 404); const m = voiceMeta({ ...rows[0], ...c.body, kind: rows[0].kind });
   run('UPDATE audio_assets SET name=?,play_on=?,starts_on=?,ends_on=?,live=? WHERE batch=?', m.name, m.play_on, m.starts_on, m.ends_on, 'live' in c.body ? (c.body.live ? 1 : 0) : rows[0].live, c.p.batch);
   for (const r of rows) { audit({ ...c, tenantId: r.tenant_id }, 'voiceover.hub.update', m.name); await Au.syncAudio(r.tenant_id); } return { ok: true };
 });
-R('DELETE', '/api/admin/hub/:batch', 'admin', async c => { const rows = all('SELECT * FROM audio_assets WHERE batch=?', c.p.batch); need(rows.length, 'Not found.', 404); run('DELETE FROM audio_assets WHERE batch=?', c.p.batch); Au.dropFile(rows[0].file); for (const r of rows) { audit({ ...c, tenantId: r.tenant_id }, 'voiceover.hub.delete', r.name); await Au.syncAudio(r.tenant_id); } return { ok: true }; });
+R('DELETE', '/api/admin/hub/:batch', 'admin', async c => { const rows = all('SELECT * FROM audio_assets WHERE batch=?', c.p.batch); need(rows.length, 'Not found.', 404); const old = oldFiles(rows.map(r => r.id)); run('DELETE FROM audio_assets WHERE batch=?', c.p.batch); [rows[0].file, ...old].forEach(Au.dropFile); for (const r of rows) { audit({ ...c, tenantId: r.tenant_id }, 'voiceover.hub.delete', r.name); await Au.syncAudio(r.tenant_id); } return { ok: true }; });
 R('GET', '/api/admin/system', 'admin', () => ({ phoneServer: P.pbx.up, trunk: P.pbx.trunk, since: P.pbx.since, calls: P.totalCalls(), tts: Au.ttsMode(), push: pushReady, billing: B.stripeReady(), crm: !!process.env.CRM_KEY, ai: !!cfg.aiSipUri }));
 
 // ---- Machine-to-machine

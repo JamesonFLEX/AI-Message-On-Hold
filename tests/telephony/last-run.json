@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-28T01:14:59.762Z",
-  "passed": 39,
+  "at": "2026-12-28T01:31:33.793Z",
+  "passed": 40,
   "failed": 0,
   "results": [
     {
@@ -11,17 +11,17 @@
     {
       "name": "Three simultaneous callers, one number: two go to separate devices, third waits on hold audio",
       "pass": true,
-      "note": "picked up within 2 ms of each other, hold audio match 95.5%"
+      "note": "picked up within 0 ms of each other, hold audio match 95.5%"
     },
     {
       "name": "Hold, resume and mute",
       "pass": true,
-      "note": "sound within 160 ms of answering, hold audio match 96.4%"
+      "note": "sound within 241 ms of answering, hold audio match 96.4%"
     },
     {
       "name": "Answer speed over 12 calls",
       "pass": true,
-      "note": "sound in 285 ms typical, 370 ms slowest"
+      "note": "sound in 294 ms typical, 384 ms slowest"
     },
     {
       "name": "Pass sends the call to the next employee",
@@ -84,6 +84,11 @@
       "note": ""
     },
     {
+      "name": "Typing a new script: the next caller hears it on hold, the other store does not change",
+      "pass": true,
+      "note": "new recording on the phones 0.9 sec after saving, draft voice"
+    },
+    {
       "name": "Restaurants are isolated: calls, live state, API and SIP logins",
       "pass": true,
       "note": ""
@@ -106,7 +111,7 @@
     {
       "name": "Employee phone dies mid-call: caller returns to the front and reaches someone else",
       "pass": true,
-      "note": "reached a coworker after 13.5 sec"
+      "note": "reached a coworker after 12.5 sec"
     },
     {
       "name": "Second device takes over the same employee",
@@ -121,12 +126,12 @@
     {
       "name": "Phone server crash: app reports it, devices reconnect, next call works",
       "pass": true,
-      "note": "phones back 2.0 sec after restart"
+      "note": "phones back 2.1 sec after restart"
     },
     {
       "name": "Susan answers first, knows the right restaurant, takes a full order to pay at pickup",
       "pass": true,
-      "note": "Susan connected in 80 ms, order on both screens"
+      "note": "Susan connected in 81 ms, order on both screens"
     },
     {
       "name": "Susan hands the caller to a team member to pay, with the order on their screen",
@@ -136,7 +141,7 @@
     {
       "name": "Susan busy, silent, or lost mid-call: the caller always lands with the specials and the team",
       "pass": true,
-      "note": "recovered 16 sec after Susan vanished"
+      "note": "recovered 17 sec after Susan vanished"
     },
     {
       "name": "More callers than AI lines: extras go straight to the specials and the team",
@@ -191,12 +196,12 @@
     {
       "name": "Usage and billing math match the call log",
       "pass": true,
-      "note": "51 calls, 8 min"
+      "note": "52 calls, 8 min"
     },
     {
       "name": "Load: 150 callers on hold at once while a real conversation continues",
       "pass": true,
-      "note": "150/150 clean, Asterisk used 35% of one CPU core and 85 MB"
+      "note": "149/150 clean, Asterisk used 39% of one CPU core and 86 MB"
     }
   ]
 }

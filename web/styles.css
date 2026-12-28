@@ -55,3 +55,4 @@ ul.bars{list-style:none;margin:0;padding:0;display:grid;gap:12px}.bar{height:10p
 summary.orow{color:var(--ink)}.stat{min-width:0}.stat b{white-space:nowrap}
 @media(max-width:480px){.stat{padding:12px 11px}.stat b{font-size:clamp(19px,5.9vw,24px)}.ofilter{grid-template-columns:repeat(2,minmax(0,1fr))}.ofilter input,.ofilter select{padding-inline:9px}}
 .top h1{white-space:normal;overflow-wrap:anywhere;text-wrap:balance}@media(max-width:480px){.top{gap:9px}.top h1{font-size:19px}.top button{padding-inline:10px}}
+.scriptitem{display:grid;gap:8px;padding:14px;border-radius:14px;background:var(--p2)}textarea.script{min-height:96px;font-size:18px;line-height:1.5;resize:vertical;overflow:hidden}

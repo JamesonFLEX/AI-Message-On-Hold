@@ -1,4 +1,7 @@
 # Version history
+## 0.7.0 (December 27, 2026)
+**New:** change a script by typing. Find the store, edit the words, tap **Update the phones now**. The message is recorded again and new callers hear it within seconds. Works for one store, or for every store sent together from the hub. Undo keeps the last five versions. A change is refused if the script's price does not match the price Susan charges.
+
 ## 0.6.0 (December 27, 2026)
 **New:** store numbers. Every call, order, alert and spreadsheet shows the company and store, like "Flyers store 69". One call log across every store, with search by company, store number or customer phone, and spreadsheet download.
 
