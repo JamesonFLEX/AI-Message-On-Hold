@@ -8,7 +8,7 @@ Cloud phone system for restaurants. Callers hear current specials instead of sil
 - **Voiceover Hub:** upload, record or type a script once, then send it to all restaurants, a group or hand-picked stores. Set start and end dates. End it everywhere with one tap.
 - **AI voice that answers:** per restaurant, either on every call first, or only when staff are busy.
 - **Live queue:** one number, many callers at once, next free employee rings. Answer, pass, hold, mute, end, caller ID, wait times, abandoned calls.
-- **Safety nets:** voicemail on overflow, closed hours, holidays, line limits. If an employee's phone dies mid-call, the caller goes to the front of the line and rings someone else.
+- **Safety nets:** busy and closed messages, holidays, line limits. If an employee's phone dies mid-call, the caller goes to the front of the line and rings someone else.
 - **Roles:** platform admin, owner, manager, employee. Each restaurant is walled off from the others.
 
 ## Start here
@@ -32,7 +32,7 @@ Caller -> phone network -> Telnyx -> (TLS, SRTP) -> Asterisk -> queue -> (WebRTC
 ```
 `server/` API, live call tracking, audio engine. `web/` the installable app. `pbx/` Asterisk templates. `deploy/` server setup, TLS, firewall, backups. `docs/` the public demo. `tests/` security and phone tests.
 
-Calls keep flowing if the web app restarts: routing, hours, hold audio and voicemail all run inside Asterisk.
+Calls keep flowing if the web app restarts: routing, hours, and hold audio all run inside Asterisk.
 
 ## Develop
 ```

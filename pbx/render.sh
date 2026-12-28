@@ -20,7 +20,7 @@ for f in "$src"/*.conf; do
   rep() { t=${t//"@$1@"/$2}; }
   rep ETC "$out"; rep MODDIR "${AST_MODDIR:-/usr/lib/asterisk/modules}"; rep VARLIB "${AST_VARLIB:-/var/lib/asterisk}"; rep DATADIR "${AST_DATADIR:-/var/lib/asterisk}"
   rep SPOOL "${AST_SPOOL:-/var/spool/asterisk}"; rep RUN "${AST_RUN:-/var/run/asterisk}"; rep LOG "${AST_LOG:-/var/log/asterisk}"
-  rep GEN "$PBX_GEN_DIR"; rep PROMPTS "$PROMPT_DIR"; rep MOH "$MOH_DIR"; rep VM "$VOICEMAIL_DIR"; rep MAXCALLS "${MAX_CALLS:-100}"
+  rep GEN "$PBX_GEN_DIR"; rep PROMPTS "$PROMPT_DIR"; rep MOH "$MOH_DIR"; rep MAXCALLS "${MAX_CALLS:-100}"
   rep CARRIER_PROTO "$CARRIER_PROTO"; rep CARRIER_PORT "${CARRIER_PORT:-5061}"; rep CARRIER_TLS "$CARRIER_TLS"; rep CARRIER_MEDIA_ENC "$CARRIER_MEDIA_ENC"
   rep CARRIER_CONTACT "$(esc "${CARRIER_CONTACT:-sip:sip.telnyx.com:5061;transport=tls}")"; rep CARRIER_MATCH "${CARRIER_MATCH:-192.76.120.10,64.16.250.10}"
   rep CARRIER_AUTH "$CARRIER_AUTH"; rep EXTERNAL_WS "$EXTERNAL"; rep EXTERNAL "$EXTERNAL"; rep STUN "$STUN"; rep AI_GATEWAY "$AI_GATEWAY"

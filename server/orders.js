@@ -1,5 +1,6 @@
 // The order record behind the portal: history, search and what sells.
 import { all, get } from './db.js';
+import { storeLabel } from './numbers.js';
 import { show } from './brain.js';
 import { parts, insights } from './insights.js';
 // Midnight of a local calendar day, as a real moment in time. Checked twice so clock changes come out right.
@@ -14,6 +15,6 @@ export function history(t, { from, to, q = '', status = '', limit = 50, offset =
 export const since = n => Date.now() - n * 864e5;
 export const forTenant = (t, days) => insights(all("SELECT * FROM orders WHERE tenant_id=? AND placed_at>? AND status NOT IN ('draft','abandoned')", t.id, since(days)), t.timezone);
 export function everywhere(days) {
-  const rows = all("SELECT o.*, t.timezone, t.name store FROM orders o JOIN tenants t ON t.id=o.tenant_id WHERE o.placed_at>? AND o.status NOT IN ('draft','abandoned')", since(days)), r = insights(rows), s = new Map();
-  for (const o of rows) { if (o.status === 'canceled') continue; const x = s.get(o.tenant_id) || { id: o.tenant_id, name: o.store, orders: 0, cents: 0 }; x.orders++; x.cents += o.subtotal_cents; s.set(o.tenant_id, x); } return { ...r, stores: [...s.values()].sort((a, b) => b.orders - a.orders) };
+  const rows = all("SELECT o.*, t.timezone, t.name store_name, t.store_number FROM orders o JOIN tenants t ON t.id=o.tenant_id WHERE o.placed_at>? AND o.status NOT IN ('draft','abandoned')", since(days)), r = insights(rows), s = new Map();
+  for (const o of rows) { if (o.status === 'canceled') continue; const x = s.get(o.tenant_id) || { id: o.tenant_id, name: storeLabel({ name: o.store_name, store_number: o.store_number }), orders: 0, cents: 0 }; x.orders++; x.cents += o.subtotal_cents; s.set(o.tenant_id, x); } return { ...r, stores: [...s.values()].sort((a, b) => b.orders - a.orders) };
 }

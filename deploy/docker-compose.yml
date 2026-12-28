@@ -10,12 +10,11 @@ x-paths: &paths
   PBX_GEN_DIR: /data/pbx
   MOH_DIR: /data/moh
   PROMPT_DIR: /data/prompts
-  VOICEMAIL_DIR: /data/voicemail
 services:
   init:
     image: debian:12-slim
     volumes: [data:/data]
-    command: bash -c "mkdir -p /data/pbx /data/moh /data/prompts /data/voicemail && chown -R 1500:1500 /data && chmod -R u+rwX,g+rwX,o-rwx /data && chmod g+s /data /data/*/"
+    command: bash -c "mkdir -p /data/pbx /data/moh /data/prompts && chown -R 1500:1500 /data && chmod -R u+rwX,g+rwX,o-rwx /data && chmod g+s /data /data/*/"
   app:
     <<: *common
     build: { context: .., dockerfile: deploy/Dockerfile.app }

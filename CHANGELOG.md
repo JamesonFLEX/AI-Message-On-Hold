@@ -1,4 +1,9 @@
 # Version history
+## 0.6.0 (December 27, 2026)
+**New:** store numbers. Every call, order, alert and spreadsheet shows the company and store, like "Flyers store 69". One call log across every store, with search by company, store number or customer phone, and spreadsheet download.
+
+**Removed:** voicemail, everywhere. Callers who cannot be reached hear the busy message, then the call ends, or they go back to Susan if the store chooses that.
+
 ## 0.5.0 (December 27, 2026)
 **New:** works with no tablet. The store keeps its number and regular phone. Pickup orders are called in and read aloud, 1 confirms. Customers who need a person ring the store's phone, the order is read first, and 1 connects them. Orders page for any phone or computer: live, history with search and spreadsheet download, best sellers, busy hours and days. Sales across every restaurant in Central Command. Loop protection for forwarded lines. Carrier sign-in for calls to stores.
 

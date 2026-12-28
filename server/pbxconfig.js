@@ -41,7 +41,7 @@ export function render() {
     if (phone) f['queues.conf'].push(`member => Local/1@${id}-phone/n,0,phone${t.id}`);
     f['queues.conf'].push('');
     if (t.did) { const d = t.did.replace(/\D/g, ''); for (const n of new Set([`+${d}`, d, d.length === 11 && d[0] === '1' ? d.slice(1) : d])) f['dids.conf'].push(`exten => ${n},1,Goto(${id},s,1)`); }
-    const action = a => a === 'ai' && !(t.ai_enabled && cfg.aiSipUri && aiMinutes(t.id) < t.ai_minutes_cap) ? 'voicemail' : a;
+    const action = a => a === 'ai' && !(t.ai_enabled && cfg.aiSipUri && aiMinutes(t.id) < t.ai_minutes_cap) ? 'message' : a;
     const p = k => path.join(cfg.promptDir, id, k), L = (...x) => f['tenants.conf'].push(...x), n = ' same => n';
     L(`[${id}]`,
       `exten => s,1,Set(__TENANT=${t.id})`,
@@ -82,7 +82,7 @@ export function render() {
       `${n}(loop),UserEvent(AimohLoop,Tenant: ${t.id})`, `${n},Hangup(17)`,
       `${n}(fromai),Set(QUEUE_PRIO=5)`, `${n},Set(CHANNEL(musicclass)=${id})`, `${n},UserEvent(AimohCall,Tenant: ${t.id},Stage: requeue)`, `${n},Goto(queue)`,
       'exten => _[0-9*#],1,Goto(s,queue)',
-      'exten => h,1,ExecIf($["${VMID}" != ""]?UserEvent(AimohVoicemail,Tenant: ${TENANT}))', '');
+      '');
   }
   for (const t of all("SELECT * FROM tenants WHERE status='active' AND staff_mode!='app' AND did IS NOT NULL ORDER BY id")) if (dialable(t.staff_phone)) f['tenants.conf'].push(`[t${t.id}-phone]`, `exten => 1,1,Set(CALLERID(num)=${t.did})`, ' same => n,Set(CALLERID(name)=)', ` same => n,Dial(PJSIP/${t.staff_phone}@carrier,${t.ring_timeout},gU(phone-accept^s^1))`, ' same => n,Hangup(17)', '');
   const out = {};

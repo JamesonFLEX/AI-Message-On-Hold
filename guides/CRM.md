@@ -10,7 +10,8 @@ Needs the phone server running first (GO-LIVE.md). GitHub Pages only hosts the d
 ```
 {
   "external_id": "[Record ID#]",
-  "name": "[Restaurant Name]",
+  "name": "[Company Name]",
+  "store_number": "[Store Number]",
   "website": "[Website]",
   "group_tag": "[Brand]",
   "contact_name": "[Contact Name]",
@@ -33,7 +34,7 @@ POST https://phones.yourdomain.com/api/crm/restaurants
 Authorization: Bearer <CRM_KEY from .env>
 Content-Type: application/json
 
-{ "external_id": "CRM record ID", "name": "Restaurant name", "website": "joespizza.com", "group_tag": "Domino's",
+{ "external_id": "CRM record ID", "name": "Company name", "store_number": "69", "website": "joespizza.com", "group_tag": "Domino's",
   "contact_name": "", "contact_phone": "", "contact_email": "", "address": "", "timezone": "America/Los_Angeles", "notes": "" }
 ```
 - `external_id` and `name` are required. Sending the same `external_id` again updates that tile and never makes a duplicate.
@@ -41,3 +42,6 @@ Content-Type: application/json
 - The CRM can never change a phone number, price, limits or on/off status. Those are ignored on purpose, so a leaked CRM key cannot hijack a line.
 - Works from Zapier or Make (Webhooks, POST), or any CRM that supports automation webhooks.
 - No CRM? Use **Add a restaurant**, or **Import a CSV list** with those same column names plus `did`.
+
+# Companies with many stores
+Add one record per store, with the same company name and each store's own number. A company called Flyers with store number 69 shows as **Flyers store 69** on tiles, calls, orders, alerts and spreadsheets. Stores of one company are grouped by themselves, so one tap in Voiceovers picks all of them.

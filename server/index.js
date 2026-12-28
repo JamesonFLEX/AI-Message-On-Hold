@@ -72,13 +72,11 @@ let lastAlert = 0;
 bus.on('fault', text => { console.error('ALERT', text); if (cfg.alertUrl && Date.now() - lastAlert > 6e4) { lastAlert = Date.now(); fetch(cfg.alertUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'AI Message On Hold: ' + text }), signal: AbortSignal.timeout(10000) }).catch(() => {}); } });
 function retention() {
   const now = Date.now();
-  for (const v of all('SELECT * FROM voicemails WHERE created_at<?', now - cfg.vmDays * 864e5)) fs.rmSync(path.join(cfg.vmDir, path.basename(v.uniqueid) + '.wav'), { force: true });
-  run('DELETE FROM voicemails WHERE created_at<?', now - cfg.vmDays * 864e5);
   run("UPDATE orders SET caller='', customer='' WHERE created_at<? AND customer!=''", now - cfg.callDays * 864e5); run("UPDATE calls SET caller='', caller_name='' WHERE started_at<? AND caller!=''", now - cfg.callDays * 864e5); // keep counts, drop caller identity
   cleanup(); run('DELETE FROM audit WHERE ts<?', now - cfg.auditDays * 864e5); run('DELETE FROM sessions WHERE expires_at<?', now); run('DELETE FROM invites WHERE expires_at<?', now);
 }
 await installDefaults(); await installPrompts(); await syncAll(); await applyConfig(); ami.start(); retention();
 setInterval(syncAll, 60000); setInterval(retention, 6 * 36e5); setInterval(weekly, 36e5);
-server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.5.0 on ${cfg.bind}:${cfg.port}`));
+server.listen(cfg.port, cfg.bind, () => console.log(`AI Message On Hold 0.6.0 on ${cfg.bind}:${cfg.port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { ami.stop(); server.close(); db.close(); process.exit(0); });
 process.on('unhandledRejection', e => console.error('unhandled', e));

@@ -1,4 +1,4 @@
-# Test report, version 0.5.0
+# Test report, version 0.6.0
 December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machine.
 
 **How it was tested:** real SIP callers with real two-way G.711 audio called a real Asterisk server. Real browsers answered over encrypted WebRTC. Each caller and employee had a unique tone, so the tests prove exactly who heard whom. "Match" compares what the caller heard to the published file.
@@ -10,13 +10,13 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 |---|---|---|
 | Setup: Asterisk, app, two restaurants, three employee devices | Pass | Asterisk 22.12.0 |
 | Three simultaneous callers, one number: two go to separate devices, third waits on hold audio | Pass | picked up within 2 ms of each other, hold audio match 95.5% |
-| Hold, resume and mute | Pass | sound within 159 ms of answering, hold audio match 96.4% |
-| Answer speed over 12 calls | Pass | sound in 286 ms typical, 368 ms slowest |
+| Hold, resume and mute | Pass | sound within 160 ms of answering, hold audio match 96.4% |
+| Answer speed over 12 calls | Pass | sound in 285 ms typical, 370 ms slowest |
 | Pass sends the call to the next employee | Pass |  |
 | Caller hangs up while waiting: logged as abandoned, phone stops ringing | Pass |  |
-| Pressing a key skips the opening message | Pass | rang 78 ms after the key |
+| Pressing a key skips the opening message | Pass | rang 82 ms after the key |
 | Paused employee is never rung | Pass |  |
-| Nobody answers in time: busy message, then voicemail is recorded and playable | Pass | 4.9 sec recorded |
+| Nobody answers in time: busy message, goodbye, and the call ends with no recording | Pass |  |
 | No employee signed in: caller goes straight to the busy message | Pass |  |
 | Closed hours: closed message plays, nobody is rung | Pass |  |
 | Business hours follow the restaurant clock and time zone | Pass |  |
@@ -28,11 +28,11 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | Unknown numbers and outbound calls are refused | Pass | outbound refused with 403 |
 | Line limit: extra caller gets a busy signal instead of being billed | Pass |  |
 | Employee signaling drops mid-call: audio continues, phone reconnects, hang up still works | Pass | survived a full web app restart |
-| Employee phone dies mid-call: caller returns to the front and reaches someone else | Pass | reached a coworker after 13.4 sec |
+| Employee phone dies mid-call: caller returns to the front and reaches someone else | Pass | reached a coworker after 13.5 sec |
 | Second device takes over the same employee | Pass |  |
 | Turning off an employee cuts access and their phone at once | Pass |  |
 | Phone server crash: app reports it, devices reconnect, next call works | Pass | phones back 2.0 sec after restart |
-| Susan answers first, knows the right restaurant, takes a full order to pay at pickup | Pass | Susan connected in 81 ms, order on both screens |
+| Susan answers first, knows the right restaurant, takes a full order to pay at pickup | Pass | Susan connected in 80 ms, order on both screens |
 | Susan hands the caller to a team member to pay, with the order on their screen | Pass |  |
 | Susan busy, silent, or lost mid-call: the caller always lands with the specials and the team | Pass | recovered 16 sec after Susan vanished |
 | More callers than AI lines: extras go straight to the specials and the team | Pass |  |
@@ -44,16 +44,16 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 | No tablet: nobody answers the order call: three tries, then the order is flagged on screen | Pass |  |
 | No tablet: staff phone that forwards back to us is caught instead of looping | Pass |  |
 | No tablet: two callers, one store phone: second waits on specials, then gets through | Pass |  |
+| Every call to a store phone is signed for the carrier; unsigned ones are refused | Pass |  |
 | Usage and billing math match the call log | Pass | 51 calls, 8 min |
-| Load: 150 callers on hold at once while a real conversation continues | Pass | 150/150 clean, Asterisk used 21% of one CPU core and 85 MB |
-| Every call to a store phone is signed for the carrier; unsigned ones are refused | Pass | run after the full pass, with the no-tablet tests repeated |
+| Load: 150 callers on hold at once while a real conversation continues | Pass | 150/150 clean, Asterisk used 35% of one CPU core and 85 MB |
 
 In the Susan tests a stand-in voice endpoint answered the calls and used the real order and transfer connections. It was not ElevenLabs. In the No tablet tests a simulated phone stood in for the store's phone: it answered, listened, pressed keys, ignored calls, and forwarded back to us.
 
 ## Passed: encrypted carrier connection
 A second Asterisk played the carrier using the production TLS and SRTP settings. Certificate verified, audio arrived intact, health check worked, and an unencrypted call was refused.
 
-## Passed: security and logic (27 of 27)
+## Passed: security and logic (29 of 29)
 Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, CRM connection including awkward Quickbase values, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, website reading (menus, hours, PDF, blocked private addresses), approval before use, order pricing, billing math, payment webhook signatures, path tricks.
 
 ## Susan's conversation (ElevenLabs simulated callers)

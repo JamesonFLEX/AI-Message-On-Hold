@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cfg } from './config.js';
-for (const d of [cfg.data, cfg.genDir, cfg.mohDir, cfg.promptDir, cfg.vmDir, cfg.assetDir]) fs.mkdirSync(d, { recursive: true });
+for (const d of [cfg.data, cfg.genDir, cfg.mohDir, cfg.promptDir, cfg.assetDir]) fs.mkdirSync(d, { recursive: true });
 export const db = new DatabaseSync(path.join(cfg.data, 'aimoh.db'));
 db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;');
 db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');

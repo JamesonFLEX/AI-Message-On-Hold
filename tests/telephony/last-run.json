@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-28T00:44:59.729Z",
-  "passed": 38,
+  "at": "2026-12-28T01:14:59.762Z",
+  "passed": 39,
   "failed": 0,
   "results": [
     {
@@ -16,12 +16,12 @@
     {
       "name": "Hold, resume and mute",
       "pass": true,
-      "note": "sound within 159 ms of answering, hold audio match 96.4%"
+      "note": "sound within 160 ms of answering, hold audio match 96.4%"
     },
     {
       "name": "Answer speed over 12 calls",
       "pass": true,
-      "note": "sound in 286 ms typical, 368 ms slowest"
+      "note": "sound in 285 ms typical, 370 ms slowest"
     },
     {
       "name": "Pass sends the call to the next employee",
@@ -36,7 +36,7 @@
     {
       "name": "Pressing a key skips the opening message",
       "pass": true,
-      "note": "rang 78 ms after the key"
+      "note": "rang 82 ms after the key"
     },
     {
       "name": "Paused employee is never rung",
@@ -44,9 +44,9 @@
       "note": ""
     },
     {
-      "name": "Nobody answers in time: busy message, then voicemail is recorded and playable",
+      "name": "Nobody answers in time: busy message, goodbye, and the call ends with no recording",
       "pass": true,
-      "note": "4.9 sec recorded"
+      "note": ""
     },
     {
       "name": "No employee signed in: caller goes straight to the busy message",
@@ -106,7 +106,7 @@
     {
       "name": "Employee phone dies mid-call: caller returns to the front and reaches someone else",
       "pass": true,
-      "note": "reached a coworker after 13.4 sec"
+      "note": "reached a coworker after 13.5 sec"
     },
     {
       "name": "Second device takes over the same employee",
@@ -126,7 +126,7 @@
     {
       "name": "Susan answers first, knows the right restaurant, takes a full order to pay at pickup",
       "pass": true,
-      "note": "Susan connected in 81 ms, order on both screens"
+      "note": "Susan connected in 80 ms, order on both screens"
     },
     {
       "name": "Susan hands the caller to a team member to pay, with the order on their screen",
@@ -184,6 +184,11 @@
       "note": ""
     },
     {
+      "name": "Every call to a store phone is signed for the carrier; unsigned ones are refused",
+      "pass": true,
+      "note": ""
+    },
+    {
       "name": "Usage and billing math match the call log",
       "pass": true,
       "note": "51 calls, 8 min"
@@ -191,7 +196,7 @@
     {
       "name": "Load: 150 callers on hold at once while a real conversation continues",
       "pass": true,
-      "note": "150/150 clean, Asterisk used 21% of one CPU core and 85 MB"
+      "note": "150/150 clean, Asterisk used 35% of one CPU core and 85 MB"
     }
   ]
 }

@@ -10,13 +10,13 @@ import * as B from './billing.js';
 import { pushReady } from './push.js';
 import * as K from './brain.js';
 import * as O from './orders.js';
-import { dialable } from './numbers.js';
+import { dialable, storeLabel } from './numbers.js';
 import { testCall } from './storephone.js';
 import { siteUrl, pdfText, menuFromLines, clean, norm } from './site.js';
 P.extra.orders = K.openOrders; P.extra.drafts = ids => ids.map(i => get("SELECT * FROM orders WHERE uniqueid=?", i)).filter(Boolean).map(K.show);
 // Quickbase drops field values into a JSON template and does not document escaping. A name with a quote mark or an address
 // with a line break would make invalid JSON, so when normal parsing fails, read each known field by its position instead.
-const CRM_KEYS = ['external_id', 'name', 'website', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'public_phone', 'staff_phone', 'notes'];
+const CRM_KEYS = ['external_id', 'name', 'store_number', 'website', 'group_tag', 'contact_name', 'contact_phone', 'contact_email', 'address', 'timezone', 'public_phone', 'staff_phone', 'notes'];
 export function crmBody(text) {
   let b = null; try { b = JSON.parse(text); } catch { b = {}; const re = new RegExp(`"(${CRM_KEYS.join('|')})"\\s*:\\s*"([\\s\\S]*?)"\\s*(?=,\\s*"(?:${CRM_KEYS.join('|')})"\\s*:|,?\\s*}\\s*$)`, 'g'); for (const m of text.matchAll(re)) b[m[1]] = m[2]; }
   if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
@@ -64,14 +64,14 @@ R('POST', '/api/available', 'employee', async c => { need(c.user.tenant_id, 'Not
 R('POST', '/api/push', 'employee', c => { const s = c.body.sub; need(s?.endpoint?.startsWith('https://') && s.keys?.p256dh && s.keys?.auth); run('INSERT INTO push_subs VALUES (?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, sub=excluded.sub', s.endpoint, c.user.id, JSON.stringify(s)); return { ok: true }; });
 
 // ---- Restaurant
-const SETTINGS = ['id', 'name', 'did', 'timezone', 'status', 'max_calls', 'strategy', 'ring_timeout', 'wrapup', 'max_wait', 'open_mode', 'no_staff', 'overflow_action', 'closed_action', 'ai_enabled', 'answer_mode', 'music_id', 'gap_before', 'gap_between', 'gap_after', 'music_vol', 'voice_vol', 'duck', 'audio_at', 'audio_seconds', 'audio_error', 'group_tag', 'website', 'ai_first', 'ai_orders', 'ai_minutes_cap', 'prep_minutes', 'staff_mode', 'staff_phone', 'public_phone', 'forward_mode', 'order_call', 'loop_at', 'site_read_at', 'site_note', 'price_cents', 'included_minutes', 'billing_status'];
-const pubTenant = t => t && Object.fromEntries(SETTINGS.map(k => [k, t[k]]));
+const SETTINGS = ['id', 'name', 'store_number', 'did', 'timezone', 'status', 'max_calls', 'strategy', 'ring_timeout', 'wrapup', 'max_wait', 'open_mode', 'no_staff', 'overflow_action', 'closed_action', 'ai_enabled', 'answer_mode', 'music_id', 'gap_before', 'gap_between', 'gap_after', 'music_vol', 'voice_vol', 'duck', 'audio_at', 'audio_seconds', 'audio_error', 'group_tag', 'website', 'ai_first', 'ai_orders', 'ai_minutes_cap', 'prep_minutes', 'staff_mode', 'staff_phone', 'public_phone', 'forward_mode', 'order_call', 'loop_at', 'site_read_at', 'site_note', 'price_cents', 'included_minutes', 'billing_status'];
+const pubTenant = t => t && ({ ...Object.fromEntries(SETTINGS.map(k => [k, t[k]])), label: storeLabel(t) });
 R('GET', '/api/settings', 'manager', c => ({ tenant: pubTenant(get('SELECT * FROM tenants WHERE id=?', c.tenantId)), hours: all('SELECT dow,open,close FROM hours WHERE tenant_id=? ORDER BY dow,open', c.tenantId), closures: all('SELECT day,label FROM closures WHERE tenant_id=? ORDER BY day', c.tenantId), faqs: all('SELECT id,question,answer FROM faqs WHERE tenant_id=?', c.tenantId) }), T);
 const usPhone = v => { const d = did(v) || ''; need(!d || dialable(d), 'Use a regular US phone number.'); return d; };
 const LINE = { staff_mode: v => pick(v, ['app', 'phone', 'both']), staff_phone: usPhone, public_phone: usPhone, forward_mode: v => pick(v, ['all', 'missed', 'moved']), order_call: v => v ? 1 : 0 };
 // Stops the one setup mistake that would send a transferred caller around in circles.
 function checkLine(t, b) { const n = { ...t, ...Object.fromEntries(Object.keys(LINE).filter(k => k in b).map(k => [k, LINE[k](b[k])])) }, d = 'did' in b ? did(b.did) : t.did; if (!Object.keys(LINE).some(k => k in b) && !('did' in b)) return; need(n.staff_mode === 'app' || n.staff_phone, 'Add the phone number your team answers.'); need(!n.staff_phone || n.staff_phone !== d, 'That is the number Susan answers. Use a phone your team picks up.'); need(!(n.forward_mode === 'all' && n.staff_mode !== 'app' && n.staff_phone && n.staff_phone === n.public_phone), 'Every call to that number is forwarded to Susan, so she cannot ring your team there. Use a second line or a cell phone.'); }
-const RULES = { ...LINE, name: v => str(v, 80, 1), timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'voicemail', 'ai']), closed_action: v => pick(v, ['message', 'voicemail', 'ai']), ai_enabled: v => v ? 1 : 0, ai_first: v => v ? 1 : 0, ai_orders: v => v ? 1 : 0, prep_minutes: v => int(v, 5, 180), website: v => siteUrl(v), answer_mode: v => pick(v, ['message_first', 'busy_only']),
+const RULES = { ...LINE, name: v => str(v, 80, 1), timezone: zone, strategy: v => pick(v, ['rrmemory', 'leastrecent', 'fewestcalls', 'ringall']), ring_timeout: v => int(v, 10, 60), wrapup: v => int(v, 0, 120), max_wait: v => int(v, 20, 1800), open_mode: v => pick(v, ['auto', 'open', 'closed']), no_staff: v => pick(v, ['overflow', 'wait']), overflow_action: v => pick(v, ['message', 'ai']), closed_action: v => pick(v, ['message', 'ai']), ai_enabled: v => v ? 1 : 0, ai_first: v => v ? 1 : 0, ai_orders: v => v ? 1 : 0, prep_minutes: v => int(v, 5, 180), website: v => siteUrl(v), answer_mode: v => pick(v, ['message_first', 'busy_only']),
   gap_before: v => num(v, 0, 60), gap_between: v => num(v, 0, 120), gap_after: v => num(v, 0, 60), music_vol: v => num(v, 0, 1.5), voice_vol: v => num(v, 0.2, 2), duck: v => num(v, 0, 1) };
 function patch(id, body, rules) {
   const keys = Object.keys(body).filter(k => k in rules); if (!keys.length) return;
@@ -89,9 +89,19 @@ R('PATCH', '/api/settings', 'manager', async c => {
   audit(c, 'settings', Object.keys(c.body).join(', ')); await P.applyConfig(); await Au.syncAudio(c.tenantId); return { ok: true };
 }, T);
 R('GET', '/api/live', 'employee', c => P.snapshot(c.tenantId), T);
+const CALLS = "SELECT c.id,c.caller,c.caller_name,c.started_at,c.queued_at,c.answered_at,c.ended_at,c.disposition,c.missed_offers,c.holds,c.requeues,CASE WHEN c.by_phone THEN 'Store phone' ELSE u.name END staff,t.id tenant_id,t.name store_name,t.store_number FROM calls c JOIN tenants t ON t.id=c.tenant_id LEFT JOIN users u ON u.id=c.user_id";
+const callRow = ({ store_name, store_number, ...r }) => ({ ...r, store: storeLabel({ name: store_name, store_number }) });
+const RESULT = { answered: ['answered'], ai: ['ai'], missed: ['abandoned', 'overflow', 'no staff', 'full'], closed: ['closed'] };
+// One log for every store. Search takes a company, a store number, or part of a customer's phone number.
+R('GET', '/api/admin/calls', 'admin', c => {
+  const q = str(c.query.get('q') || '', 60).toLowerCase(), days = int(c.query.get('days') || 7, 1, 366), res = c.query.get('result') ? pick(c.query.get('result'), Object.keys(RESULT)) : '', limit = int(c.query.get('limit') || 50, 1, 5000), offset = int(c.query.get('offset') || 0, 0, 1e7), w = ['c.started_at>?'], v = [Date.now() - days * 864e5], d = q.replace(/\D/g, '');
+  if (res) { w.push(`c.disposition IN (${RESULT[res].map(() => '?')})`); v.push(...RESULT[res]); }
+  if (q) { const ids = all('SELECT id,name,store_number FROM tenants').filter(t => { const l = storeLabel(t).toLowerCase(), n = t.store_number.toLowerCase(), words = q.replace(/#/g, ' ').split(/\s+/).filter(Boolean); return l.includes(q) || words.every(x => /^\d+$/.test(x) ? n === x || t.name.split(/\s+/).includes(x) : l.includes(x)); }).map(t => t.id); w.push(`(c.tenant_id IN (SELECT value FROM json_each(?))${d.length >= 4 ? ' OR c.caller LIKE ?' : ''})`); v.push(JSON.stringify(ids), ...(d.length >= 4 ? ['%' + d + '%'] : [])); }
+  const s = w.join(' AND '); return { total: get(`SELECT COUNT(*) n FROM calls c WHERE ${s}`, ...v).n, rows: all(`${CALLS} WHERE ${s} ORDER BY c.started_at DESC, c.id DESC LIMIT ? OFFSET ?`, ...v, limit, offset).map(callRow) };
+});
 R('GET', '/api/calls', 'employee', c => {
   const manager = A.RANK[c.user.role] >= 2;
-  return all(`SELECT c.id,c.caller,c.caller_name,c.started_at,c.queued_at,c.answered_at,c.ended_at,c.disposition,c.missed_offers,c.holds,c.requeues,CASE WHEN c.by_phone THEN 'Store phone' ELSE u.name END staff FROM calls c LEFT JOIN users u ON u.id=c.user_id WHERE c.tenant_id=? ${manager ? '' : 'AND c.user_id=?'} ORDER BY c.id DESC LIMIT 200`, ...(manager ? [c.tenantId] : [c.tenantId, c.user.id]));
+  return all(`${CALLS} WHERE c.tenant_id=? ${manager ? '' : 'AND c.user_id=?'} ORDER BY c.id DESC LIMIT 200`, ...(manager ? [c.tenantId] : [c.tenantId, c.user.id])).map(callRow);
 }, T);
 R('GET', '/api/stats', 'manager', c => {
   const days = int(c.query.get('days') || 7, 1, 90), from = Date.now() - days * 864e5;
@@ -100,9 +110,6 @@ R('GET', '/api/stats', 'manager', c => {
     AVG(CASE WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL THEN (ended_at-answered_at)/1000.0 END) avg_talk FROM calls WHERE tenant_id=? AND started_at>?`, c.tenantId, from);
   return { days, ...s, staff: all(`SELECT u.name, COUNT(*) calls, AVG((c.ended_at-c.answered_at)/1000.0) avg_talk FROM calls c JOIN users u ON u.id=c.user_id WHERE c.tenant_id=? AND c.started_at>? AND c.answered_at IS NOT NULL GROUP BY u.id ORDER BY calls DESC`, c.tenantId, from) };
 }, T);
-R('GET', '/api/voicemails', 'manager', c => all('SELECT id,caller,created_at,heard FROM voicemails WHERE tenant_id=? ORDER BY id DESC LIMIT 100', c.tenantId), T);
-R('GET', '/api/voicemails/:id/audio', 'manager', c => { const v = mine('voicemails', c, c.p.id); run('UPDATE voicemails SET heard=1 WHERE id=?', v.id); return { sendFile: path.join(cfg.vmDir, path.basename(v.uniqueid) + '.wav') }; }, T);
-R('DELETE', '/api/voicemails/:id', 'manager', c => { const v = mine('voicemails', c, c.p.id); fs.rmSync(path.join(cfg.vmDir, path.basename(v.uniqueid) + '.wav'), { force: true }); run('DELETE FROM voicemails WHERE id=?', v.id); audit(c, 'voicemail.delete', v.id); return { ok: true }; }, T);
 R('PUT', '/api/faqs', 'manager', c => { need(Array.isArray(c.body.faqs) && c.body.faqs.length <= 50); tx(() => { run('DELETE FROM faqs WHERE tenant_id=?', c.tenantId); for (const f of c.body.faqs) run('INSERT INTO faqs (tenant_id,question,answer) VALUES (?,?,?)', c.tenantId, str(f.question, 300, 1), str(f.answer, 1000, 1)); }); audit(c, 'faqs'); return { ok: true }; }, T);
 
 // ---- Team
@@ -177,13 +184,15 @@ const tile = t => { const today = Au.localDay(t.timezone), l = Au.liveAudio(t, t
   return { ...pubTenant(t), review: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND status!='rejected' AND (status='pending' OR next IS NOT NULL OR (gone=1 AND status='approved'))", t.id).n, menu_items: get("SELECT COUNT(*) n FROM facts WHERE tenant_id=? AND kind='menu' AND status='approved'", t.id).n, orders_open: K.openOrders(t.id).length, contact_name: t.contact_name, contact_phone: t.contact_phone, contact_email: t.contact_email, address: t.address, notes: t.notes, external_id: t.external_id, live: live.map(a => ({ id: a.id, name: a.name, ends_on: a.ends_on })), calls_now: P.liveCount(t.id), staff_online: P.snapshot(t.id).team.filter(u => u.available && u.state !== 'offline').length, by_phone: t.staff_mode !== 'app' && !!t.staff_phone,
     calls_today: get('SELECT COUNT(*) n FROM calls WHERE tenant_id=? AND started_at>?', t.id, Date.now() - 864e5).n }; };
 R('GET', '/api/admin/restaurants', 'admin', () => all('SELECT * FROM tenants ORDER BY name COLLATE NOCASE').map(tile));
-const DETAILS = { public_phone: usPhone, staff_phone: usPhone, website: v => siteUrl(v), group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
+const DETAILS = { store_number: v => str(String(v ?? ''), 24).replace(/^(store|number|no\.?|#|\s)+/i, '').slice(0, 16), public_phone: usPhone, staff_phone: usPhone, website: v => siteUrl(v), group_tag: v => str(v, 40), contact_name: v => str(v, 80), contact_phone: v => str(v, 30), contact_email: v => v ? email(v) : '', address: v => str(v, 200), notes: v => str(v, 2000) };
 const ADMIN = { ...DETAILS, name: RULES.name, timezone: zone, did, status: v => pick(v, ['setup', 'active', 'suspended']), max_calls: v => int(v, 1, 500), price_cents: v => int(v, 0, 1e6), included_minutes: v => int(v, 0, 1e6), ai_minutes_cap: v => int(v, 0, 1e6), answer_mode: RULES.answer_mode };
 const didFree = (d, id) => { if (d) need(!get('SELECT 1 FROM tenants WHERE did=? AND id!=?', did(d), id), 'That phone number is already assigned.', 409); };
 function createTenant(b, src) {
   if (src.user) need(b.website, 'A website is required. Susan learns the menu from it.'); didFree(b.did, 0); const name = str(b.name, 80, 1);
-  const id = Number(run('INSERT INTO tenants (name,status,external_id,created_at) VALUES (?,?,?,?)', name, 'setup', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
+  const id = Number(run('INSERT INTO tenants (name,status,overflow_action,external_id,created_at) VALUES (?,?,?,?,?)', name, 'setup', 'message', b.external_id ? str(String(b.external_id), 100) : null, Date.now()).lastInsertRowid);
   patch(id, Object.fromEntries(Object.entries(b).filter(([k, v]) => k in ADMIN && k !== 'status' && v !== '' && v != null)), ADMIN);
+  // Stores of one company are grouped by themselves, so one tap can send a special to all of them.
+  run("UPDATE tenants SET group_tag=substr(name,1,40) WHERE id=? AND store_number!='' AND group_tag=''", id);
   if (b.staff_phone) { const t = get('SELECT * FROM tenants WHERE id=?', id); checkLine({ ...t, staff_mode: 'phone' }, { staff_phone: b.staff_phone, public_phone: b.public_phone || '' }); run("UPDATE tenants SET staff_mode='phone' WHERE id=?", id); }
   for (let d = 0; d < 7; d++) run('INSERT INTO hours (tenant_id,dow,open,close) VALUES (?,?,?,?)', id, d, '11:00', '21:00');
   audit({ ...src, tenantId: id }, 'restaurant.add', name); return id;

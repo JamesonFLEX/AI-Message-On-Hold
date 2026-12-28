@@ -54,3 +54,4 @@ ul.bars{list-style:none;margin:0;padding:0;display:grid;gap:12px}.bar{height:10p
 @media(max-width:480px){summary.orow{gap:9px}summary.orow .pill{padding:4px 9px}.columns .small{font-size:13px}nav{gap:0;padding-inline:4px}nav button{font-size:13px}}
 summary.orow{color:var(--ink)}.stat{min-width:0}.stat b{white-space:nowrap}
 @media(max-width:480px){.stat{padding:12px 11px}.stat b{font-size:clamp(19px,5.9vw,24px)}.ofilter{grid-template-columns:repeat(2,minmax(0,1fr))}.ofilter input,.ofilter select{padding-inline:9px}}
+.top h1{white-space:normal;overflow-wrap:anywhere;text-wrap:balance}@media(max-width:480px){.top{gap:9px}.top h1{font-size:19px}.top button{padding-inline:10px}}

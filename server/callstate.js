@@ -38,10 +38,6 @@ function onEvent(e) {
   const c = calls.get(e.Uniqueid) || calls.get(e.Linkedid);
   switch (e.Event) {
     case 'UserEvent': {
-      if (e.UserEvent === 'AimohVoicemail') {
-        run('INSERT OR IGNORE INTO voicemails (tenant_id,uniqueid,caller,created_at) VALUES (?,?,?,?)', +e.Tenant, e.Uniqueid, e.CallerIDNum || '', Date.now());
-        bus.emit('voicemail', { tenant: +e.Tenant, id: e.Uniqueid }); return;
-      }
       if (e.UserEvent === 'AimohOrder') return void bus.emit('order-call', e);
       if (e.UserEvent === 'AimohPhone') return void bus.emit('phone-taken', e.CallUid);
       if (e.UserEvent === 'AimohLoop') { run('UPDATE tenants SET loop_at=? WHERE id=?', Date.now(), +e.Tenant); bus.emit('fault', `Calls are looping at restaurant ${+e.Tenant}. Its staff number forwards back to us.`); return changed(+e.Tenant); }

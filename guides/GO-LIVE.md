@@ -42,7 +42,7 @@ No tablet? Skip step 5 and follow [NO-HARDWARE.md](NO-HARDWARE.md).
 - [ ] Turn one employee's Wi-Fi off mid-call, on both iPhone and Android. The caller should reach the other employee.
 - [ ] Lock the phone screen, then call. Note whether it rings. See the limits below.
 - [ ] Stop the server (`docker compose -f deploy/docker-compose.yml stop`) and call. The Telnyx fallback should ring.
-- [ ] Set the restaurant to closed, then test voicemail.
+- [ ] Set the restaurant to closed, then call. The closed message should play and the call should end.
 - [ ] Leave it running for a week with test calls before any real restaurant uses it.
 
 ## Phone screen limits, honestly

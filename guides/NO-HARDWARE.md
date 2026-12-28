@@ -35,7 +35,7 @@ These are common codes. Phone companies differ, so confirm with the restaurant's
 
 ## If nobody picks up
 - **Order readout:** three tries over about three to four minutes. Then the order is marked "Nobody confirmed" in red on the Orders page and devices with notifications get an alert.
-- **A customer waiting for a person:** keeps hearing the specials while we ring again, then goes to voicemail or whatever is set in Settings.
+- **A customer waiting for a person:** keeps hearing the specials while we ring again, then hears your busy message and the call ends, or goes back to Susan if you choose that in Settings. We do not take voicemails.
 - **The store's voicemail picks up:** it cannot press 1, so the customer is never dropped into a voicemail box and the order is never marked as heard.
 - The store phone takes one customer at a time. Others wait on the specials.
 

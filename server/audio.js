@@ -72,7 +72,7 @@ const def = async k => ({ file: DEFAULTS[k], seconds: (await seconds(assetPath(D
 export async function installDefaults() {
   const src = path.join(cfg.root, 'server', 'defaults');
   for (const f of Object.values(DEFAULTS)) if (!fs.existsSync(assetPath(f))) fs.copyFileSync(path.join(src, f), assetPath(f));
-  for (const f of ['beep.wav', 'leave-message.wav', 'ai-notice.wav', 'goodbye.wav']) { const to = path.join(cfg.promptDir, f); if (!fs.existsSync(to)) fs.copyFileSync(path.join(src, f), to); }
+  for (const f of ['ai-notice.wav', 'goodbye.wav']) { const to = path.join(cfg.promptDir, f); if (!fs.existsSync(to)) fs.copyFileSync(path.join(src, f), to); }
 }
 export const localDay = tz => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
 export function liveAudio(t, day = localDay(t.timezone)) {

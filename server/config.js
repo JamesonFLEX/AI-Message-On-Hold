@@ -15,7 +15,6 @@ export const cfg = {
   // Directories exactly as Asterisk sees them. In Docker both containers mount the same paths.
   mohDir: e.MOH_DIR || path.join(data, 'moh'),
   promptDir: e.PROMPT_DIR || path.join(data, 'prompts'),
-  vmDir: e.VOICEMAIL_DIR || path.join(data, 'voicemail'),
   assetDir: path.join(data, 'assets'),
   aiSipUri: /^sips?:[\w.+-]+@[\w.:-]+(;transport=(tls|tcp|udp))?$/.test(e.AI_SIP_URI || '') ? e.AI_SIP_URI : '',
   turn: { host: e.TURN_HOST || '', secret: e.TURN_SECRET || '' },
@@ -23,7 +22,7 @@ export const cfg = {
   eleven: { key: e.ELEVENLABS_API_KEY || '', voice: e.ELEVENLABS_VOICE_ID || '', monthlyChars: +(e.TTS_MONTHLY_CHARS || 5000) },
   stripe: { key: e.STRIPE_SECRET_KEY || '', webhook: e.STRIPE_WEBHOOK_SECRET || '', price: e.STRIPE_PRICE_ID || '' },
   alertUrl: e.ALERT_WEBHOOK_URL || '',
-  callDays: +(e.RETAIN_CALL_DAYS || 180), vmDays: +(e.RETAIN_VOICEMAIL_DAYS || 30), auditDays: +(e.RETAIN_AUDIT_DAYS || 365),
+  callDays: +(e.RETAIN_CALL_DAYS || 180), auditDays: +(e.RETAIN_AUDIT_DAYS || 365),
 };
 if (cfg.secret.length < 32) { console.error('APP_SECRET must be set to at least 32 random characters. See .env.example.'); process.exit(1); }
 export const secure = cfg.origin.startsWith('https://');

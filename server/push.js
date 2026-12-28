@@ -1,6 +1,7 @@
+import { storeLabel } from './numbers.js';
 import * as webpush from 'web-push';
 import { cfg } from './config.js';
-import { all, run } from './db.js';
+import { get, all, run } from './db.js';
 import { bus, isOnline } from './callstate.js';
 export const pushReady = !!(cfg.vapid.pub && cfg.vapid.priv && cfg.vapid.contact);
 if (pushReady) webpush.setVapidDetails(cfg.vapid.contact, cfg.vapid.pub, cfg.vapid.priv);
@@ -15,5 +16,6 @@ async function wake(tenant) {
   }
 }
 async function tell(tenant, title, body) { if (!pushReady) return; for (const s of all('SELECT p.* FROM push_subs p JOIN users u ON u.id=p.user_id WHERE u.tenant_id=? AND u.active=1', tenant)) webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ title, body, tag: 'order' }), { TTL: 600, urgency: 'high' }).catch(e => { if (e.statusCode === 404 || e.statusCode === 410) run('DELETE FROM push_subs WHERE endpoint=?', s.endpoint); }); }
-bus.on('order', t => tell(t, 'New order', 'Tap to see it.')); bus.on('order-unheard', t => tell(t, 'Order not confirmed', 'Nobody picked up the store phone. Tap to see the order.'));
+const at = id => storeLabel(get('SELECT name,store_number FROM tenants WHERE id=?', id));
+bus.on('order', t => tell(t, 'New order at ' + at(t), 'Tap to see it.')); bus.on('order-unheard', t => tell(t, 'Order not confirmed at ' + at(t), 'Nobody picked up the store phone. Tap to see the order.'));
 bus.on('waiting', wake); bus.on('unreachable', wake);
