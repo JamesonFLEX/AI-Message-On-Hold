@@ -61,3 +61,9 @@ ul.bars{list-style:none;margin:0;padding:0;display:grid;gap:12px}.bar{height:10p
 @media(min-width:800px){nav button{flex-direction:row;gap:10px;min-height:52px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.call.ringing{box-shadow:0 0 0 5px var(--goSoft)}}
 h1:focus{outline:none}.stack>div:empty,.card>div:empty{display:none}
+.face svg{width:23px;height:23px;color:inherit;margin:0}
+.cal{padding:14px 12px 16px;gap:8px}.cal p{padding-inline:6px}.turn{width:46px;min-height:46px;padding:0;border:0;background:none;color:var(--go)}.turn svg{width:22px;height:22px}.week,.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.week{color:var(--dim);font-size:var(--small);text-align:center}
+.day{min-height:54px;padding:6px 0 5px;border-color:transparent;background:none;flex-direction:column;justify-content:flex-start;gap:1px;line-height:1.2}.day b{font-weight:600}.day span{font-size:var(--small);font-weight:600;color:var(--go);min-height:18px}.day.has{background:var(--goSoft)}.day.has b{font-weight:750}.day.has:hover{background:var(--goSoft);border-color:var(--go)}.day.today{border:2px solid var(--go)}.day:disabled{opacity:.4}
+summary.slip{align-items:flex-start}summary.orow>.grow>.dim{white-space:normal}.slip time{flex:none;width:80px;font-weight:700;white-space:nowrap}.slip .end{flex:none;display:grid;justify-items:end}.slip>.grow>.dim{white-space:normal}
+ul.steps{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:4px;font-size:var(--small)}.steps li{display:flex;gap:12px}.steps time{flex:none;width:92px;font-weight:700}
+@media(min-width:700px){.day{min-height:68px;padding-top:10px}}

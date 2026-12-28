@@ -1,4 +1,7 @@
 # Version history
+## 0.9.0 (December 27, 2026)
+**New:** an Orders folder in every store. It opens on a calendar with the number of orders on each day. Tap a day to see its orders in the order they came in, each with the time it was placed, confirmed, ready and picked up. Days follow the store's own time zone. A new order shows a button above the calendar so it is never missed.
+
 ## 0.8.0 (December 27, 2026)
 **New:** rebuilt around one path. Businesses, then a business's stores, then the store's script. Saving asks: this store only, or all stores in this business. History in each business folder with date, time, person, and the words before and after. Contacts and notes for businesses and stores. Spreadsheet import with scripts. A choice of voice per business. Download the finished message. Erase a customer, delete a store or business. Privacy and terms page (draft).
 

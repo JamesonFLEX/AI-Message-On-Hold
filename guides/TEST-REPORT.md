@@ -1,4 +1,4 @@
-# Test report, version 0.8.0
+# Test report, version 0.9.0
 December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machine.
 
 **How it was tested:** real SIP callers with real two-way G.711 audio called a real Asterisk server. Real browsers answered over encrypted WebRTC. Each caller and employee had a unique tone, so the tests prove exactly who heard whom. "Match" compares what the caller heard to the published file.
@@ -6,6 +6,8 @@ December 27, 2026. Asterisk 22.12.0, Chromium, Node 22, on a 2-core Linux machin
 **What that does not prove:** no call came from the public phone network, and no physical phone was used.
 
 ## Passed: phone system (42 of 42)
+The full phone run is from version 0.8. For 0.9, which changed only the Orders screens, the order and owner tests were run again and passed.
+
 | Test | Result | Detail |
 |---|---|---|
 | Setup: Asterisk, app, two restaurants, three employee devices | Pass | Asterisk 22.12.0 |
@@ -56,7 +58,7 @@ In the Susan tests a stand-in voice endpoint answered the calls and used the rea
 ## Passed: encrypted carrier connection
 A second Asterisk played the carrier using the production TLS and SRTP settings. Certificate verified, audio arrived intact, health check worked, and an unencrypted call was refused.
 
-## Passed: security and logic (32 of 32)
+## Passed: security and logic (33 of 33)
 Hours including past midnight, signed-out access, cross-site requests, role limits, protected price and number fields, one-time links, sign-in rate limits, cookie flags, no stored passwords or phone credentials in readable form, configuration injection, businesses and stores, applying a script to all stores, undo, history, import, deleting, duplicate numbers, CSV import, fake audio files and malicious playlists, scheduled specials, website reading (menus, hours, PDF, blocked private addresses), approval before use, order pricing, billing math, payment webhook signatures, path tricks.
 
 ## Susan's conversation (ElevenLabs simulated callers)

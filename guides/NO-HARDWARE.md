@@ -40,10 +40,11 @@ These are common codes. Phone companies differ, so confirm with the restaurant's
 - The store phone takes one customer at a time. Others wait on the specials.
 
 ## The Orders page
-| Tab | Who | What |
+| Place | Who | What |
 |---|---|---|
-| Live | Everyone | Orders being taken now, new, making, ready |
-| History | Managers | Any date range, search, spreadsheet download |
+| Calendar | Managers | Opens first. Orders per day, tap a day for its list with times and a spreadsheet |
+| Open orders | Everyone | Orders being taken now, new, making, ready |
+| Search all orders | Managers | Name, phone, item or order number, any dates |
 | What sells | Managers | Best sellers, busy hours and days, average order, repeat callers |
 
 You also get **Sales** across every store on the home screen.

@@ -82,7 +82,7 @@ export function order(callId, body) {
   return { ok: true, order_number: n, ...reply(r), message: pay === 'transfer' ? `Sent to the store as order ${n}. Now transfer the caller to a team member to pay. Their screen already shows the order.` : `Sent to the store as order ${n}. Tell them the number, that it is usually about ${t.prep_minutes} minutes, and that they pay at pickup.` };
 }
 export const openOrders = id => all("SELECT * FROM orders WHERE tenant_id=? AND status IN ('placed','accepted','ready') AND created_at>? ORDER BY id", id, Date.now() - 24 * 36e5).map(show);
-export const show = o => ({ id: o.id, call: o.uniqueid, number: o.number, caller: o.caller, customer: o.customer, lines: JSON.parse(o.lines), subtotal: o.subtotal_cents, notes: o.notes, pay: o.pay, status: o.status, read: o.read_state, tries: o.read_tries, placed_at: o.placed_at, accepted_at: o.accepted_at, done_at: o.done_at, created_at: o.created_at });
+export const show = o => ({ id: o.id, call: o.uniqueid, number: o.number, caller: o.caller, customer: o.customer, lines: JSON.parse(o.lines), subtotal: o.subtotal_cents, notes: o.notes, pay: o.pay, status: o.status, read: o.read_state, tries: o.read_tries, placed_at: o.placed_at, accepted_at: o.accepted_at, ready_at: o.ready_at, done_at: o.done_at, created_at: o.created_at });
 bus.on('call-end', id => run("UPDATE orders SET status='abandoned' WHERE uniqueid=? AND status='draft'", id));
 export const aiSeconds = (id, since = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)) => get('SELECT COALESCE(SUM(COALESCE(ai_ended,ai_started)-ai_started),0)/1000 s FROM calls WHERE tenant_id=? AND ai_started>=?', id, since).s;
 export const aiKey = () => process.env.AI_WEBHOOK_KEY || '';

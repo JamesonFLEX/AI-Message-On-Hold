@@ -1,4 +1,4 @@
-const C = 'aimoh-0.8.0', SHELL = ['./', 'app.js', 'net.js', 'styles.css', 'figtree.woff2', 'legal.html', 'manifest.json', 'icon.svg', 'icon-192.png'];
+const C = 'aimoh-0.9.0', SHELL = ['./', 'app.js', 'net.js', 'styles.css', 'figtree.woff2', 'legal.html', 'manifest.json', 'icon.svg', 'icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('aimoh') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
